@@ -5,7 +5,7 @@ import {DRACOLoader} from "three/addons/loaders/DRACOLoader.js";
 import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
 import {MeshoptDecoder} from "meshoptimizer";
 import {store} from "./store.js";
-import {NAMES,detect,build,animations} from "./rig.js?v=7";
+import {NAMES,detect,build,animations} from "./rig.js?v=8";
 const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/libs/draco/gltf/"));
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.01,1e5),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),clock=new THREE.Clock(),dots=new THREE.Group();

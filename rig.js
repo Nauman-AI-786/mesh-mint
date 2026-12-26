@@ -46,7 +46,7 @@ if(other>0)w.forEach((x,j)=>{if(info[j].kind!=="arm")r.set(j,x/other*(1-f))});el
 parts.forEach(([g,mat,src],n)=>{const count=g.attributes.position.count,I=new Uint16Array(count*4),F=new Float32Array(count*4);
 maps[n].forEach((node,i)=>{const best=[...W[node]].sort((a,b)=>b[1]-a[1]).slice(0,4),s=best.reduce((t,x)=>t+x[1],0);best.forEach(([j,x],k)=>{I[i*4+k]=j;F[i*4+k]=x/s})});
 g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(F,4));const mesh=new THREE.SkinnedMesh(g,mat);mesh.name=src.name;mesh.morphTargetInfluences&&src.morphTargetInfluences&&(mesh.morphTargetInfluences=[...src.morphTargetInfluences]);group.add(mesh);mesh.bind(skel,mesh.matrixWorld)});
-return {group,H,align,rest:at.hips,fingers}}
+return {group,...fit({pos,W,info,H,sh,el,wr,chin,tip:tips[2]}),H,align,rest:at.hips,fingers}}
 // Distance from each bone measured THROUGH the body, so an arm cannot pull on the chest next to it.
 function voxels(parts,pos,info,H){const c=H/110,box=new THREE.Box3().setFromPoints(pos).expandByScalar(c*3),n=box.getSize(V()).divideScalar(c).ceil(),nx=n.x,ny=n.y,nz=n.z,N=nx*ny*nz;
 const id=p=>{const x=Math.floor((p.x-box.min.x)/c),y=Math.floor((p.y-box.min.y)/c),z=Math.floor((p.z-box.min.z)/c);return x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?-1:x+nx*(y+ny*z)};
@@ -61,28 +61,53 @@ for(let i=0;i<=80;i++){const k=id(o.seg.at(i/80,t));if(k>=0&&solid(k))seed(k)}
 if(!buckets[0].length){o.seg.at(.5,t);let best=0,bd=Infinity;pos.forEach((p,i)=>{const d=p.distanceToSquared(t);if(d<bd){bd=d;best=i}});seed(at[best])}
 for(let d=0;d<buckets.length;d++)for(const k of buckets[d]||[]){if(dist[k]!==d)continue;for(const [off,cost] of near){const m=k+off,nd=d+cost;if(m>=0&&m<N&&solid(m)&&nd<dist[m]){dist[m]=nd;(buckets[nd]||=[]).push(m)}}}
 return at.map(k=>dist[k]<1e9?dist[k]/10*c/H:Infinity)})}
-export function animations(r){const list=makeClips(r.H),Q=THREE.Quaternion;
+// Measure this particular body: how close the arms can hang, and where its brow and chest are.
+function fit({pos,W,info,H,sh,el,wr,chin,tip}){const body=pos.filter((p,i)=>{let a=0;W[i].forEach((w,j)=>{if(info[j].kind==="arm"||info[j].kind==="hand")a+=w});return a<.2&&Math.abs(p.x)<sh.x*1.5});
+const len=wr.distanceTo(sh),halfAt=y=>body.reduce((m,p)=>Math.abs(p.y-y)<H*.02?Math.max(m,Math.abs(p.x)):m,0);
+let down=84;for(;down>60;down-=2){const c=Math.cos(down*Math.PI/180),n=Math.sin(down*Math.PI/180);if([.65,.82,1,1.15].every(f=>sh.x+len*f*c>halfAt(sh.y-len*f*n)+H*.018))break}
+const front=(y,x)=>body.reduce((m,p)=>Math.abs(p.y-y)<H*.03&&Math.abs(Math.abs(p.x)-x)<H*.04?Math.max(m,p.z):m,0);
+const brow=chin.y+(H-chin.y)*.55;return {down,arm:{sh,el,wr,hand:tip.distanceTo(wr)},brow:V(H*.06,brow,front(brow,H*.06)+H*.012),chest:front(sh.y-H*.1,H*.02)}}
+// Two-bone IK: put the wrist on a target, so gestures fit any arm length and head size.
+function pose(r,d,target,pole,handDir,palm){const m=v=>V(v.x*d,v.y,v.z),S=m(r.arm.sh),E=m(r.arm.el),Wr=m(r.arm.wr),l1=S.distanceTo(E),l2=E.distanceTo(Wr);
+const to=target.clone().sub(S),dist=THREE.MathUtils.clamp(to.length(),Math.abs(l1-l2)+1e-4,(l1+l2)*.999);to.normalize();
+const cos=THREE.MathUtils.clamp((l1*l1+dist*dist-l2*l2)/(2*l1*dist),-1,1),side=pole.clone().addScaledVector(to,-pole.dot(to)).normalize();
+const elbow=S.clone().addScaledVector(to,l1*cos).addScaledVector(side,l1*Math.sqrt(1-cos*cos)),wrist=S.clone().addScaledVector(to,dist);
+const basis=(x,n)=>{const a=x.clone().normalize(),y=n.clone().addScaledVector(a,-n.dot(a)).normalize();return new THREE.Matrix4().makeBasis(a,y,a.clone().cross(y))};
+const full=(rest,dir,n)=>new THREE.Quaternion().setFromRotationMatrix(basis(dir,n).multiply(basis(rest,V(0,-1,0)).transpose()));
+const rf=Wr.clone().sub(E),fdir=wrist.clone().sub(elbow),u=new THREE.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(),elbow.clone().sub(S).normalize());
+const plain=new THREE.Quaternion().setFromUnitVectors(rf.clone().normalize().applyQuaternion(u),fdir.clone().normalize()).multiply(u),hd=handDir||fdir;
+const f=plain.clone().slerp(full(rf,fdir,palm),.5),h=full(rf,hd,palm);
+return {upperArm:u,foreArm:u.clone().invert().multiply(f),hand:f.clone().invert().multiply(h)}}
+function gestures(r,clip){const H=r.H,sy=r.arm.sh.y,sx=r.arm.sh.x,T=[...Array(33).keys()].map(i=>clip.duration*i/32);
+for(const [t,d] of [["L",1],["R",-1]]){const frames=T.map((_,i)=>{const p=i/32*Math.PI*2;
+if(clip.name==="Wave"&&d<0){const l1=r.arm.el.distanceTo(r.arm.sh),l2=r.arm.wr.distanceTo(r.arm.el),el=V(-sx,sy,0).addScaledVector(V(-1,-.45,.3).normalize(),l1),dir=V(-.15-.35*Math.sin(p*2),1,.15).normalize();return pose(r,d,el.clone().addScaledVector(dir,l2),V(-.4,-1,.2),dir,V(0,0,1))}
+if(clip.name==="Salute"&&d<0){const dir=V(1,.45,-.1).normalize(),tip=V(-r.brow.x,r.brow.y,r.brow.z);return pose(r,d,tip.addScaledVector(dir,-r.arm.hand),V(-1,-.25,.35),dir,V(0,-1,.6))}
+if(clip.name==="Clap"){const gap=r.arm.hand*.6+H*(.004+.07*Math.max(0,Math.sin(p))),x=d*gap,y=sy-H*.06,reach=r.arm.sh.distanceTo(r.arm.el)+r.arm.el.distanceTo(r.arm.wr),z=Math.min(r.chest+H*.07,Math.sqrt(Math.max(0,.95*reach*reach-(sx-gap)**2-(H*.06)**2)));return pose(r,d,V(x,y,z),V(d,-.7,0),V(-d*.6,.35,.7).normalize(),V(-d,0,0))}
+return null});
+if(!frames[0])continue;for(const bone of ["upperArm","foreArm","hand"]){const name=bone+t+".quaternion";clip.tracks=clip.tracks.filter(k=>k.name!==name);clip.tracks.push(new THREE.QuaternionKeyframeTrack(name,T,frames.flatMap(f=>f[bone].toArray())))}}}
+export function animations(r){const list=makeClips(r.H,r.down),Q=THREE.Quaternion;
 const extra=(name,curl)=>{const c=list[0].clone();c.name=name;c.curl=curl;return c};if(r.fingers)list.push(extra("Fist",75),extra("Open hands",0));
 for(const clip of list){for(const t of clip.tracks){const [bone,prop]=t.name.split("."),v=t.values;
 if(prop==="position"){for(let i=0;i<v.length;i+=3){v[i]+=r.rest.x;v[i+1]+=r.rest.y-r.H*.52;v[i+2]+=r.rest.z}continue}
 const m=bone.match(/^(upperArm|foreArm)([LR])$/);if(!m)continue;const a=r.align[m[2]],inv=a.clone().invert();
 for(let i=0;i<v.length;i+=4){const x=new Q().fromArray(v,i);(m[1]==="upperArm"?x.multiply(a):x.premultiply(inv).multiply(a)).toArray(v,i)}}
 if(r.fingers)for(const [s,d] of [["L",1],["R",-1]])for(let k=1;k<5;k++)for(const j of ["a","b"]){const a=r.align[s],x=a.clone().invert().multiply(new Q().setFromAxisAngle(V(0,0,1),-d*THREE.MathUtils.degToRad(clip.curl??12))).multiply(a).toArray();
-clip.tracks.push(new THREE.QuaternionKeyframeTrack("finger"+k+j+s+".quaternion",[0,clip.duration],[...x,...x]))}}
+clip.tracks.push(new THREE.QuaternionKeyframeTrack("finger"+k+j+s+".quaternion",[0,clip.duration],[...x,...x]))}
+gestures(r,clip)}
 return list}
-function makeClips(H){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
+function makeClips(H,D){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
 const names=["hips","spine","chest","neck","upperArmL","upperArmR","foreArmL","foreArmR","thighL","thighR","shinL","shinR"];
-function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-66);o.upperArmR=q(0,0,66);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
+function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-D);o.upperArmR=q(0,0,D);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
 fn(p,o,m,M(0,S(p)));T.push(dur*i/32);F.push(o);pos.push(H*m[0],H*(.52+m[1]),0)}
 const tr=names.map(n=>new THREE.QuaternionKeyframeTrack(n+".quaternion",T,F.flatMap(f=>f[n].toArray())));tr.push(new THREE.VectorKeyframeTrack("hips.position",T,pos));return new THREE.AnimationClip(name,dur,tr)}
-const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-66*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
+const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-D*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
 const squat=(o,m,k)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-80*k);o["shin"+t]=q(95*k)}o.spine=q(22*k);m[1]=-.17*k};
 return [
 clip("Idle",2.4,(p,o)=>{o.chest=q(2*S(p))}),
 clip("Walk",1.1,gait(28,45,22,18,3,.012)),
 clip("Run",.7,gait(45,85,40,75,12,.03)),
 clip("Sneak",1.8,(p,o,m)=>{gait(25,60,12,60,30,0)(p,o,m);o.neck=q(-20);m[1]=-.06}),
-clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-66+120*k);o.upperArmR=q(0,0,66-120*k);m[1]=.18*k}),
+clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-D+120*k);o.upperArmR=q(0,0,D-120*k);m[1]=.18*k}),
 clip("Wave",1.6,(p,o)=>{o.upperArmR=q(0,0,-5);o.foreArmR=q(0,0,-85+25*S(p*3))}),
 clip("Salute",2.4,(p,o)=>{o.upperArmR=q(0,0,-8);o.foreArmR=q(0,35,-140)}),
 clip("Clap",.8,(p,o)=>{const k=M(0,S(p));o.upperArmL=q(0,-85-22*k,-15);o.upperArmR=q(0,85+22*k,15)}),
@@ -91,7 +116,7 @@ clip("Dance",2,(p,o,m)=>{o.spine=q(0,0,10*S(p));o.neck=q(0,0,-8*S(p));o.upperArm
 clip("Twist",1.4,(p,o)=>{o.spine=q(0,30*S(p));o.chest=q(0,20*S(p));o.upperArmL=q(0,0,-35);o.upperArmR=q(0,0,35);o.foreArmL=q(0,-90,0);o.foreArmR=q(0,90,0)}),
 clip("Punch",.9,(p,o)=>{for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){const k=M(0,S(p+ph));o["upperArm"+t]=q(0,-90*d*k,-70*d*(1-k));o["foreArm"+t]=q(0,-120*d*(1-k),0)}o.chest=q(0,-18*S(p))}),
 clip("Kick",1.3,(p,o,m,k)=>{o.thighR=q(-95*k);o.shinR=q(50*S(p*2)>0?50*S(p*2):0);o.spine=q(-10*k);o.upperArmL=q(0,0,-50);o.upperArmR=q(0,0,50)}),
-clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-66*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
+clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-D*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
 clip("Sit",3,(p,o,m)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-88);o["shin"+t]=q(88)}o.chest=q(2*S(p));o.foreArmL=q(0,-45,0);o.foreArmR=q(0,45,0);m[1]=-.22}),
 clip("Bow",2.4,(p,o,m,k)=>{o.spine=q(40*k);o.chest=q(18*k);o.neck=q(12*k)}),
 clip("Look around",3,(p,o)=>{o.neck=q(0,55*S(p));o.chest=q(0,12*S(p))})]}
