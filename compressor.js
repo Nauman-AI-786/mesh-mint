@@ -8,6 +8,14 @@ const io = new WebIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   "meshopt.encoder": MeshoptEncoder
 });
 
+export async function undraco(buffer) {
+  const length = new DataView(buffer).getUint32(12, true);
+  if (!new TextDecoder().decode(buffer.slice(20, 20 + length)).includes("KHR_draco")) return buffer;
+  const [{ GLTFLoader }, { DRACOLoader }, { GLTFExporter }] = await Promise.all(["GLTFLoader", "DRACOLoader"].map(n => import(`three/addons/loaders/${n}.js`)).concat(import("three/addons/exporters/GLTFExporter.js")));
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/libs/draco/gltf/"));
+  const gltf = await loader.parseAsync(buffer.slice(0), "");
+  return new GLTFExporter().parseAsync(gltf.scene, { binary: true, animations: gltf.animations });
+}
 function abortIfNeeded(signal) {
   if (signal?.aborted) throw new DOMException("Compression cancelled.", "AbortError");
 }

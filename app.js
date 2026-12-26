@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "meshoptimizer";
-import { compressGLB, inspectGLB } from "./compressor.js";
+import { compressGLB, inspectGLB, undraco } from "./compressor.js";
 
 const $ = id => document.getElementById(id);
 const state = { file: null, originalBuffer: null, outputBlob: null, outputName: "optimized.glb", controllers: [], viewers: [], busy: false };
@@ -107,7 +107,7 @@ async function loadFile(file) {
   clearFile();
   state.file=file; setStatus("Reading model locally…");
   try {
-    const buffer=await file.arrayBuffer();
+    const buffer=await undraco(await file.arrayBuffer());
     const stats=await inspectGLB(buffer);
     state.originalBuffer=buffer;
     $("fileName").textContent=file.name; $("fileMeta").textContent=`${formatBytes(file.size)} · ${stats.animations} animation${stats.animations===1?"":"s"}`;
@@ -145,7 +145,7 @@ $("compressBtn").onclick=async()=>{
   if(!state.file||state.busy)return;
   const controller=new AbortController();state.controllers.push(controller);setBusy(true);setStatus("");progress(1,"Starting…");resetResults(true);afterViewer.clearModel();$("afterTag").textContent="NOT PROCESSED";
   try{
-        const result=await compressGLB(state.originalBuffer,{textureSize:$("textureSize").value,webp:$("webpOption").checked,meshopt:$("meshoptOption").checked,prune:$("pruneOption").checked,level},controller.signal,p=>progress(p.percent,p.label));
+        const result=await compressGLB(state.originalBuffer,{textureSize:$("textureSize").value,webp:$("webpOption").checked,meshopt:$("meshoptOption").checked,ratio:+$("ratio").value,prune:$("pruneOption").checked,level},controller.signal,p=>progress(p.percent,p.label));
     if(controller.signal.aborted)throw new DOMException("Compression cancelled.","AbortError");
     const inputSize=state.file.size, candidate=new Blob([result.output],{type:"model/gltf-binary"});
     const grew=candidate.size>=inputSize;state.outputBlob=grew?new Blob([state.originalBuffer],{type:"model/gltf-binary"}):candidate;

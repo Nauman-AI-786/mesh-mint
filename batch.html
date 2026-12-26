@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Compress GLB 3D models locally in your browser. Free, private, and built for game and web developers.">
+  <title>MeshMint — Batch compress.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script>
+  
+</head>
+<body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>meshmint<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="autorig.html">RIG</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="mixamo.html">MIXAMO</a></nav></header><main class="tool"><section class="hero"><h1>Batch <span>compress.</span></h1><p class="hero-copy">Several GLB files in, one ZIP out.</p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">01</span><h3>Files</h3></div></div><input type="file" id="file" accept=".glb" multiple><button class="primary-button" id="go">Compress all</button></section><p id="msg" class="status-message" role="status"></p></main></div><script type="module">
+import {compressGLB,undraco} from "./compressor.js";import {zipSync} from "three/addons/libs/fflate.module.js";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
+$("go").onclick=async()=>{const files=[...$("file").files],out={},bad=[];if(!files.length)return say("Choose files first.");$("go").disabled=true;
+for(const [i,f] of files.entries()){say("Compressing "+(i+1)+" of "+files.length);try{out[i+1+"-"+f.name]=(await compressGLB(await undraco(await f.arrayBuffer()),{textureSize:1024,webp:true,meshopt:true,prune:true,ratio:1,level:"medium"})).output}catch{bad.push(f.name)}}
+if(Object.keys(out).length){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([zipSync(out)]));a.download="meshmint-batch.zip";a.click()}say("Done. "+(bad.length?"Failed: "+bad.join(", "):""));$("go").disabled=false};
+</script></body></html>

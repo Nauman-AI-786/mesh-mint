@@ -1,0 +1,2 @@
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open("meshmint",1);r.onupgradeneeded=()=>r.result.createObjectStore("s");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+export async function store(value){const db=await open();return new Promise((ok,no)=>{const t=db.transaction("s","readwrite"),s=t.objectStore("s"),r=value?s.put(value,"rig"):s.get("rig");t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error)})}

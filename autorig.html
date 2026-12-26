@@ -1,4 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeshMint - Auto rig</title><style>body{margin:0 auto;max-width:720px;padding:18px;background:#111216;color:#f2f2ee;font:16px/1.6 system-ui,sans-serif}a{color:#b7f34a}section{background:#1a1c21;border:1px solid #33363d;border-radius:14px;padding:16px;margin:14px 0}button,select{min-height:44px;border-radius:10px;border:0;padding:8px 16px;font:inherit;font-weight:700;background:#b7f34a;color:#111}button:disabled{opacity:.4}input{display:block;margin:10px 0;max-width:100%}#view{height:360px;background:#1c1f24;border-radius:12px;overflow:hidden}</style> <script type="importmap">
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Compress GLB 3D models locally in your browser. Free, private, and built for game and web developers.">
+  <title>MeshMint — Rig your character.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
   {
     "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
@@ -9,79 +21,11 @@
       "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
     }
   }
-  </script></head><body>
-<p><a href="./">Studio</a> · <a href="compress.html">Compressor</a> · <a href="convert.html">Convert</a> · <a href="autorig.html">Auto rig</a> · <a href="mixamo.html">Mixamo</a></p><h1>Auto rig and animate</h1>
-<section><h2>Step 1: Rig</h2><p>Choose a human character (.glb) standing in a T-pose and facing forward.</p><input type="file" id="glb"><div id="view"></div><p><button id="rig" disabled>Rig character</button> <button id="bonesave" disabled>Download rig only</button></p><p id="msg" role="status"></p></section>
-<section><h2>Step 2: Animate</h2><p id="hint">Rig the character first.</p><div id="anims" style="display:flex;flex-wrap:wrap;gap:8px"></div><p><button id="one" disabled>Download this animation</button> <button id="save" disabled>Download all animations</button></p></section>
-<p>This rig is simple: body, arms and legs, with no fingers. Loose clothes and long hair may stretch. For finer results use <a href="mixamo.html">Mixamo</a>.</p>
-<script type="module">
-import * as THREE from "three";
-import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
-import {OrbitControls} from "three/addons/controls/OrbitControls.js";
-import {clone} from "three/addons/utils/SkeletonUtils.js";
-import {MeshoptDecoder} from "meshoptimizer";
-const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t,V=(x,y,z)=>new THREE.Vector3(x,y,z);
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,5000),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),clock=new THREE.Clock();
-$("view").append(ren.domElement);const w=$("view").clientWidth;ren.setSize(w,360);cam.aspect=w/360;cam.updateProjectionMatrix();scene.add(new THREE.HemisphereLight(0xffffff,0x444444,3));
-let mixer=null,root=null,clips=[];ren.setAnimationLoop(()=>{const d=clock.getDelta();mixer&&mixer.update(d);ren.render(scene,cam)});
-function bake(o){const g=new THREE.BufferGeometry();for(const [k,a] of Object.entries(o.geometry.attributes)){if(k.startsWith("skin"))continue;const f=new Float32Array(a.count*a.itemSize),get=["getX","getY","getZ","getW"];for(let i=0;i<a.count;i++)for(let c=0;c<a.itemSize;c++)f[i*a.itemSize+c]=a[get[c]](i);g.setAttribute(k,new THREE.BufferAttribute(f,a.itemSize))}
-g.setIndex(o.geometry.index);g.groups=o.geometry.groups;g.applyMatrix4(o.matrixWorld);return g}
-function build(model){model.updateMatrixWorld(true);const parts=[];model.traverse(o=>{if(o.isSkinnedMesh)throw new Error("This model is already rigged. Choose an unrigged one.");if(o.isMesh)parts.push([bake(o),o.material])});if(!parts.length)throw new Error("No mesh found.");
-const box=new THREE.Box3();parts.forEach(([g])=>{g.computeBoundingBox();box.union(g.boundingBox)});const c=box.getCenter(V()),s=box.getSize(V()),H=s.y,W=s.x/2;
-if(W<H*.3)throw new Error("Arms are not stretched out. This needs a T-pose character.");
-parts.forEach(([g])=>g.translate(-c.x,-box.min.y,-c.z));
-let ay=0,n=0;parts.forEach(([g])=>{const p=g.attributes.position;for(let i=0;i<p.count;i++)if(Math.abs(p.getX(i))>W*.7){ay+=p.getY(i);n++}});ay=n?ay/n:H*.8;
-const bones=[],info=[],at={};
-function bone(name,parent,pos,end,kind,side){const b=new THREE.Bone();b.name=name;at[name]=pos;b.position.copy(pos);if(parent){b.position.sub(at[parent.name]);parent.add(b)}bones.push(b);info.push({seg:new THREE.Line3(pos,end),kind,side});return b}
-const y=f=>V(0,H*f,0),hips=bone("hips",null,y(.52),y(.6),"body",0),spine=bone("spine",hips,y(.6),y(.7),"body",0),chest=bone("chest",spine,y(.7),y(.83),"body",0);
-const neck=bone("neck",chest,y(.83),y(.87),"neck",0);bone("head",neck,y(.87),y(1),"head",0);
-for(const [t,d] of [["L",1],["R",-1]]){const sx=H*.11,len=W-sx,P=(x,yy,z=0)=>V(d*x,yy,z),sh=P(sx,ay),el=P(sx+len*.41,ay),wr=P(sx+len*.78,ay);
-const u=bone("upperArm"+t,chest,sh,el,"arm",d),f=bone("foreArm"+t,u,el,wr,"arm",d);bone("hand"+t,f,wr,P(W,ay),"arm",d);
-const lx=H*.065,th=bone("thigh"+t,hips,P(lx,H*.5),P(lx,H*.28),"leg",d),sn=bone("shin"+t,th,P(lx,H*.28),P(lx,H*.05),"leg",d);bone("foot"+t,sn,P(lx,H*.05),P(lx,H*.02,H*.09),"leg",d)}
-const group=new THREE.Group();group.add(hips);group.updateMatrixWorld(true);const skel=new THREE.Skeleton(bones),q=V();
-for(const [g,mat] of parts){const p=g.attributes.position,I=new Uint16Array(p.count*4),Wt=new Float32Array(p.count*4),v=V();
-for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const arm=Math.abs(v.x)>H*.12&&v.y>ay-H*.13;let a=[1e9,0],b=[1e9,0];
-info.forEach((o,j)=>{if(arm){if(o.kind!=="arm"&&j!==2)return}else if(o.kind==="arm")return;if(o.side&&v.x*o.side<0)return;if(o.kind==="leg"&&v.y>H*.55)return;if(o.kind==="head"&&v.y<H*.84)return;
-o.seg.closestPointToPoint(v,true,q);const d=v.distanceTo(q);if(d<a[0]){b=a;a=[d,j]}else if(d<b[0])b=[d,j]});
-const wa=1/(a[0]**6+1e-12),wb=b[0]<1e9?1/(b[0]**6+1e-12):0;I[i*4]=a[1];I[i*4+1]=b[1];Wt[i*4]=wa/(wa+wb);Wt[i*4+1]=wb/(wa+wb)}
-g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(Wt,4));const mesh=new THREE.SkinnedMesh(g,mat);group.add(mesh);mesh.bind(skel,mesh.matrixWorld)}
-return {group,H}}
-function makeClips(H){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
-const names=["hips","spine","chest","neck","upperArmL","upperArmR","foreArmL","foreArmR","thighL","thighR","shinL","shinR"];
-function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-78);o.upperArmR=q(0,0,78);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
-fn(p,o,m,M(0,S(p)));T.push(dur*i/32);F.push(o);pos.push(H*m[0],H*(.52+m[1]),0)}
-const tr=names.map(n=>new THREE.QuaternionKeyframeTrack(n+".quaternion",T,F.flatMap(f=>f[n].toArray())));tr.push(new THREE.VectorKeyframeTrack("hips.position",T,pos));return new THREE.AnimationClip(name,dur,tr)}
-const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-78*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
-const squat=(o,m,k)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-80*k);o["shin"+t]=q(95*k)}o.spine=q(22*k);m[1]=-.17*k};
-return [
-clip("Idle",2.4,(p,o)=>{o.chest=q(2*S(p))}),
-clip("Walk",1.1,gait(28,45,22,18,3,.012)),
-clip("Run",.7,gait(45,85,40,75,12,.03)),
-clip("Sneak",1.8,(p,o,m)=>{gait(25,60,12,60,30,0)(p,o,m);o.neck=q(-20);m[1]=-.06}),
-clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-78+120*k);o.upperArmR=q(0,0,78-120*k);m[1]=.18*k}),
-clip("Wave",1.6,(p,o)=>{o.upperArmR=q(0,0,-5);o.foreArmR=q(0,0,-85+25*S(p*3))}),
-clip("Salute",2.4,(p,o)=>{o.upperArmR=q(0,0,-8);o.foreArmR=q(0,35,-140)}),
-clip("Clap",.8,(p,o)=>{const k=M(0,S(p));o.upperArmL=q(0,-85-22*k,-15);o.upperArmR=q(0,85+22*k,15)}),
-clip("Cheer",1,(p,o,m,k)=>{o.upperArmL=q(0,0,65+15*S(p));o.upperArmR=q(0,0,-65-15*S(p));m[1]=.06*A(S(p))}),
-clip("Dance",2,(p,o,m)=>{o.spine=q(0,0,10*S(p));o.neck=q(0,0,-8*S(p));o.upperArmL=q(0,0,-20+55*S(p));o.upperArmR=q(0,0,20+55*S(p));o.foreArmL=q(0,-50,0);o.foreArmR=q(0,50,0);for(const t of ["L","R"]){o["thigh"+t]=q(-14*A(S(p*2)));o["shin"+t]=q(28*A(S(p*2)))}m[0]=.04*S(p);m[1]=-.02*A(S(p*2))}),
-clip("Twist",1.4,(p,o)=>{o.spine=q(0,30*S(p));o.chest=q(0,20*S(p));o.upperArmL=q(0,0,-35);o.upperArmR=q(0,0,35);o.foreArmL=q(0,-90,0);o.foreArmR=q(0,90,0)}),
-clip("Punch",.9,(p,o)=>{for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){const k=M(0,S(p+ph));o["upperArm"+t]=q(0,-90*d*k,-70*d*(1-k));o["foreArm"+t]=q(0,-120*d*(1-k),0)}o.chest=q(0,-18*S(p))}),
-clip("Kick",1.3,(p,o,m,k)=>{o.thighR=q(-95*k);o.shinR=q(50*S(p*2)>0?50*S(p*2):0);o.spine=q(-10*k);o.upperArmL=q(0,0,-50);o.upperArmR=q(0,0,50)}),
-clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-78*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
-clip("Sit",3,(p,o,m)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-88);o["shin"+t]=q(88)}o.chest=q(2*S(p));o.foreArmL=q(0,-45,0);o.foreArmR=q(0,45,0);m[1]=-.22}),
-clip("Bow",2.4,(p,o,m,k)=>{o.spine=q(40*k);o.chest=q(18*k);o.neck=q(12*k)}),
-clip("Look around",3,(p,o)=>{o.neck=q(0,55*S(p));o.chest=q(0,12*S(p))})]}
-let pending=null,H=1,now=0,helper=null;
-function show(obj,h){if(root)scene.remove(root);if(helper)scene.remove(helper);helper=null;mixer=null;root=obj;scene.add(root);cam.position.set(h*.9,h*.7,h*2);ctl.target.set(0,h*.5,0);ctl.update()}
-const off=()=>{for(const i of ["save","one","bonesave"])$(i).disabled=true;$("anims").innerHTML="";$("hint").textContent="Rig the character first."};
-$("glb").onchange=async e=>{const f=e.target.files[0];if(!f)return;off();$("rig").disabled=true;say("Reading model...");
-try{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);pending=(await l.parseAsync(await f.arrayBuffer(),"")).scene;const box=new THREE.Box3().setFromObject(pending),c=box.getCenter(V()),h=box.max.y-box.min.y;
-const holder=new THREE.Group(),shown=clone(pending);shown.position.set(-c.x,-box.min.y,-c.z);holder.add(shown);show(holder,h);$("rig").disabled=false;say("Model ready. Tap Rig character.")}catch(x){say("Could not read this file: "+x.message)}};
-$("rig").onclick=()=>{say("Rigging, please wait...");$("rig").disabled=true;setTimeout(()=>{try{const r=build(pending);H=r.H;show(r.group,H);helper=new THREE.SkeletonHelper(r.group);scene.add(helper);
-clips=makeClips(H);mixer=new THREE.AnimationMixer(root);$("hint").textContent="Tap an animation to preview it.";$("anims").innerHTML="";clips.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.textContent=c.name;b.onclick=()=>{now=i;helper.visible=false;mixer.stopAllAction();mixer.clipAction(c).play();$("one").disabled=false;say("Playing: "+c.name)};$("anims").append(b)});
-$("save").disabled=$("bonesave").disabled=false;say("Rig complete. Now choose an animation in Step 2.")}catch(x){say("Could not rig: "+x.message);$("rig").disabled=false}},50)};
-async function dl(list,name){try{const playing=!$("one").disabled;mixer.stopAllAction();root.traverse(o=>{o.isSkinnedMesh&&o.skeleton.pose()});root.updateMatrixWorld(true);const data=await new GLTFExporter().parseAsync(root,{binary:true,animations:list});
-const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name+".glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);if(playing)mixer.clipAction(clips[now]).play();say("Saved "+name+".glb")}catch(x){say("Export failed: "+x.message)}}
-$("save").onclick=()=>dl(clips,"character-all-animations");$("one").onclick=()=>dl([clips[now]],"character-"+clips[now].name.replace(/ /g,"-").toLowerCase());$("bonesave").onclick=()=>dl([],"character-rig-only");
-</script></body></html>
+  </script>
+  
+</head>
+<body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>meshmint<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="autorig.html">RIG</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="mixamo.html">MIXAMO</a></nav></header><main class="tool"><section class="hero"><h1>Rig your <span>character.</span></h1><p class="hero-copy">Upload, check the markers, rig.</p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">01</span><h3>Upload</h3></div></div><input type="file" id="file" accept=".glb"><div id="view" class="viewport"></div><p><button id="turn" disabled>Turn 90°</button></p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">02</span><h3>Markers</h3></div></div><p>Arms out, facing you. To move a marker, tap its name, then tap the spot on the <b>right side of the screen</b>.</p><div class="row" id="marks"></div><p><label><input type="checkbox" id="fingers"> Finger bones (only for large, separate fingers)</label></p><button class="primary-button" id="rig" disabled>Rig character</button></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">03</span><h3>Test and save</h3></div></div><div class="row" id="anims"></div><p><button id="down" disabled>Download rigged GLB</button> <button id="next" disabled>Open in Animate →</button></p></section><p id="msg" class="status-message" role="status"></p></main></div><script type="module" src="rig-page.js"></script></body></html>

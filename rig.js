@@ -1,6 +1,14 @@
 import * as THREE from "three";
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 export const NAMES=["chin","shoulder","elbow","wrist","groin","knee","ankle","thumb tip","index tip","middle tip","ring tip","little tip"];
+export function detect(model){model.updateMatrixWorld(true);const pts=[];model.traverse(o=>{if(o.isMesh){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)pts.push(V().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))}});
+const box=new THREE.Box3().setFromPoints(pts),c=box.getCenter(V()),H=box.max.y-box.min.y,W=(box.max.x-box.min.x)/2;pts.forEach(p=>p.sub(V(c.x,box.min.y,c.z)));
+const M=guess(V(W*2,H,box.max.z-box.min.z));
+const slice=x=>{const b=new THREE.Box3();for(const p of pts)if(Math.abs(p.x-x)<H*.015&&p.y>H*.4)b.expandByPoint(p);return b};
+let sx=H*.11;for(let x=H*.06;x<W*.7;x+=H*.01){const b=slice(x);if(!b.isEmpty()&&b.max.y-b.min.y<H*.15){sx=x;break}}
+[sx,sx+(W-sx)*.41,sx+(W-sx)*.76].forEach((x,i)=>{const b=slice(x);if(!b.isEmpty()){const m=b.getCenter(V());M[i+1].set(x,m.y,m.z)}});
+const hand=slice(W*.93);if(!hand.isEmpty()){const m=hand.getCenter(V()),d=hand.max.z-hand.min.z;[.5,.3,0,-.25,-.45].forEach((f,k)=>M[7+k].set(W*[.9,.98,1,.98,.94][k],m.y,m.z+d*f))}
+M[0].y=Math.max(M[0].y,M[1].y+H*.04);return M}
 export function guess(s){const H=s.y,W=s.x/2,P=(x,y,z=0)=>V(x,y*H,z),a=H*.11,l=W-a;
 return [P(0,.87),P(a,.8),P(a+l*.41,.8),P(a+l*.76,.8),P(0,.5),P(H*.065,.28),P(H*.065,.05),...[[.88,.05],[.98,.025],[1,0],[.98,-.02],[.93,-.04]].map(([x,z])=>P(W*x,.8,H*z))]}
 function bake(o){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);const m=new THREE.Matrix3().setFromMatrix4(o.matrixWorld);
@@ -25,7 +33,7 @@ const armDir=wr.clone().sub(sh),len2=armDir.lengthSq();
 const ids=new Map(),pos=[],links=[],maps=parts.map(([g])=>{const p=g.attributes.position,map=[];for(let i=0;i<p.count;i++){const v=V().fromBufferAttribute(p,i),k=v.toArray().map(n=>Math.round(n/H*1e4)).join();if(!ids.has(k)){ids.set(k,pos.length);pos.push(v);links.push(new Set())}map.push(ids.get(k))}
 const ix=g.index,n=ix?ix.count:p.count;for(let i=0;i<n;i+=3){const t=[0,1,2].map(j=>map[ix?ix.getX(i+j):i+j]);for(const a of t)for(const b of t)if(a!==b)links[a].add(b)}return map});
 let W=pos.map(v=>{const side=Math.sign(v.x),m=V(Math.abs(v.x),v.y,v.z),along=m.clone().sub(sh).dot(armDir)/len2,found=[];
-info.forEach((o,j)=>{if(o.side&&side*o.side<0)return;const arm=o.kind==="arm"||o.kind==="hand";if(arm&&m.x<sh.x*.9)return;if(o.kind==="hand"&&along<.93)return;if(o.kind==="arm"&&along>1.08)return;if(o.kind==="leg"&&v.y>gr.y+H*.04)return;if(o.kind==="head"&&v.y<chin.y-H*.02)return;
+info.forEach((o,j)=>{if(o.side&&side*o.side<0)return;const arm=o.kind==="arm"||o.kind==="hand";if(arm&&m.x<sh.x*.9)return;if(o.kind==="arm"&&m.x<sh.x*1.35){o.seg.closestPointToPoint(m,true,q);if(m.distanceTo(q)>H*.075)return}if(o.kind==="hand"&&along<.93)return;if(o.kind==="arm"&&along>1.08)return;if(o.kind==="leg"&&v.y>gr.y+H*.04)return;if(o.kind==="head"&&v.y<chin.y-H*.02)return;
 o.seg.closestPointToPoint(v,true,q);found.push([v.distanceTo(q)/H,j])});
 if(!found.length)found.push([0,0]);found.sort((a,b)=>a[0]-b[0]);const w=new Map(),top2=found.slice(0,2).map(([d,j])=>[j,1/(d**6+1e-12)]),sum=top2.reduce((s,x)=>s+x[1],0);top2.forEach(([j,x])=>w.set(j,x/sum));return w});
 const soft=i=>info.every((o,j)=>o.kind!=="hand"||!W[i].has(j));
@@ -45,17 +53,17 @@ clip.tracks.push(new THREE.QuaternionKeyframeTrack("finger"+k+j+s+".quaternion",
 return list}
 function makeClips(H){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
 const names=["hips","spine","chest","neck","upperArmL","upperArmR","foreArmL","foreArmR","thighL","thighR","shinL","shinR"];
-function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-78);o.upperArmR=q(0,0,78);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
+function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-72);o.upperArmR=q(0,0,72);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
 fn(p,o,m,M(0,S(p)));T.push(dur*i/32);F.push(o);pos.push(H*m[0],H*(.52+m[1]),0)}
 const tr=names.map(n=>new THREE.QuaternionKeyframeTrack(n+".quaternion",T,F.flatMap(f=>f[n].toArray())));tr.push(new THREE.VectorKeyframeTrack("hips.position",T,pos));return new THREE.AnimationClip(name,dur,tr)}
-const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-78*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
+const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-72*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
 const squat=(o,m,k)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-80*k);o["shin"+t]=q(95*k)}o.spine=q(22*k);m[1]=-.17*k};
 return [
 clip("Idle",2.4,(p,o)=>{o.chest=q(2*S(p))}),
 clip("Walk",1.1,gait(28,45,22,18,3,.012)),
 clip("Run",.7,gait(45,85,40,75,12,.03)),
 clip("Sneak",1.8,(p,o,m)=>{gait(25,60,12,60,30,0)(p,o,m);o.neck=q(-20);m[1]=-.06}),
-clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-78+120*k);o.upperArmR=q(0,0,78-120*k);m[1]=.18*k}),
+clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-72+120*k);o.upperArmR=q(0,0,72-120*k);m[1]=.18*k}),
 clip("Wave",1.6,(p,o)=>{o.upperArmR=q(0,0,-5);o.foreArmR=q(0,0,-85+25*S(p*3))}),
 clip("Salute",2.4,(p,o)=>{o.upperArmR=q(0,0,-8);o.foreArmR=q(0,35,-140)}),
 clip("Clap",.8,(p,o)=>{const k=M(0,S(p));o.upperArmL=q(0,-85-22*k,-15);o.upperArmR=q(0,85+22*k,15)}),
@@ -64,7 +72,7 @@ clip("Dance",2,(p,o,m)=>{o.spine=q(0,0,10*S(p));o.neck=q(0,0,-8*S(p));o.upperArm
 clip("Twist",1.4,(p,o)=>{o.spine=q(0,30*S(p));o.chest=q(0,20*S(p));o.upperArmL=q(0,0,-35);o.upperArmR=q(0,0,35);o.foreArmL=q(0,-90,0);o.foreArmR=q(0,90,0)}),
 clip("Punch",.9,(p,o)=>{for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){const k=M(0,S(p+ph));o["upperArm"+t]=q(0,-90*d*k,-70*d*(1-k));o["foreArm"+t]=q(0,-120*d*(1-k),0)}o.chest=q(0,-18*S(p))}),
 clip("Kick",1.3,(p,o,m,k)=>{o.thighR=q(-95*k);o.shinR=q(50*S(p*2)>0?50*S(p*2):0);o.spine=q(-10*k);o.upperArmL=q(0,0,-50);o.upperArmR=q(0,0,50)}),
-clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-78*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
+clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-72*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
 clip("Sit",3,(p,o,m)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-88);o["shin"+t]=q(88)}o.chest=q(2*S(p));o.foreArmL=q(0,-45,0);o.foreArmR=q(0,45,0);m[1]=-.22}),
 clip("Bow",2.4,(p,o,m,k)=>{o.spine=q(40*k);o.chest=q(18*k);o.neck=q(12*k)}),
 clip("Look around",3,(p,o)=>{o.neck=q(0,55*S(p));o.chest=q(0,12*S(p))})]}

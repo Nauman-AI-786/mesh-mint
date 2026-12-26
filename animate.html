@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Compress GLB 3D models locally in your browser. Free, private, and built for game and web developers.">
+  <title>MeshMint — Animate your character.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script>
+  
+</head>
+<body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>meshmint<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="autorig.html">RIG</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="mixamo.html">MIXAMO</a></nav></header><main class="tool"><section class="hero"><h1>Animate your <span>character.</span></h1><p class="hero-copy">Plays your last rig, or any animated GLB.</p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">01</span><h3>Animations</h3></div></div><input type="file" id="file" accept=".glb"><div id="view" class="viewport"></div><div class="row" id="anims"></div><button class="download-button" id="down" disabled>Download this animation</button></section><p id="msg" class="status-message" role="status"></p></main></div><script type="module">
+import * as THREE from "three";import {OrbitControls} from "three/addons/controls/OrbitControls.js";import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";import {MeshoptDecoder} from "meshoptimizer";import {store} from "./store.js";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.01,1e5),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),clock=new THREE.Clock();
+$("view").append(ren.domElement);const w=$("view").clientWidth;ren.setSize(w,440);cam.aspect=w/440;cam.updateProjectionMatrix();scene.add(new THREE.HemisphereLight(0xffffff,0x444444,2.5));
+let model,mixer,now;ren.setAnimationLoop(()=>{mixer?.update(clock.getDelta());ren.render(scene,cam)});
+async function load(buf){const g=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf,"");if(model)scene.remove(model);model=g.scene;scene.add(model);mixer=new THREE.AnimationMixer(model);now=null;$("down").disabled=true;
+const b=new THREE.Box3().setFromObject(model),c=b.getCenter(new THREE.Vector3()),h=b.max.y-b.min.y;ctl.target.copy(c);cam.position.set(c.x,c.y,c.z+h*2.2);ctl.update();
+$("anims").innerHTML="";for(const clip of g.animations){const el=document.createElement("button");el.textContent=clip.name;el.onclick=()=>{now=clip;mixer.stopAllAction();mixer.clipAction(clip).play();$("down").disabled=false};$("anims").append(el)}say(g.animations.length+" animation(s).")}
+const fail=x=>say("Could not open: "+x.message);
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer()).catch(fail)};
+$("down").onclick=async()=>{mixer.stopAllAction();const d=await new GLTFExporter().parseAsync(model,{binary:true,animations:[now]}),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d]));a.download="character-"+now.name.replace(/ /g,"-")+".glb";a.click();mixer.clipAction(now).play()};
+store().then(d=>d&&load(d)).catch(fail);
+</script></body></html>
