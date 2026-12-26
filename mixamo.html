@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeshMint - Mixamo rig and animation</title>
+<style>body{margin:0 auto;max-width:720px;padding:18px;background:#111216;color:#f2f2ee;font:16px/1.6 system-ui,sans-serif}a{color:#b7f34a}section{background:#1a1c21;border:1px solid #33363d;border-radius:14px;padding:16px;margin:14px 0}button,select{min-height:44px;border-radius:10px;border:0;padding:8px 16px;font:inherit;font-weight:700;background:#b7f34a;color:#111}button:disabled{opacity:.4}input{display:block;margin:10px 0;max-width:100%}#view{height:360px;background:#1c1f24;border-radius:12px;overflow:hidden}</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script></head><body>
+<p><a href="./">← Compressor</a></p><h1>Rig and animate with Mixamo</h1>
+<section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb" accept=".glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
+<section><h2>2. Rig it on Mixamo</h2><p>Open <a href="https://www.mixamo.com" target="_blank" rel="noreferrer">mixamo.com</a>, tap Upload Character, choose the ZIP and place the markers. Download it as FBX Binary, With Skin. Then download more animations as Without Skin.</p></section>
+<section><h2>3. Build one animated GLB</h2><p>Choose all the FBX files together.</p><input type="file" id="fbx" accept=".fbx" multiple><div id="view"></div><p><select id="clip" disabled></select> <button id="save" disabled>Download animated GLB</button></p></section>
+<p id="msg" role="status"></p>
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {FBXLoader} from "three/addons/loaders/FBXLoader.js";
+import {OBJExporter} from "three/addons/exporters/OBJExporter.js";
+import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {zipSync,strToU8} from "three/addons/libs/fflate.module.js";
+import {MeshoptDecoder} from "meshoptimizer";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
+let source=null,mats={},height=0,out=null,clips=[],mixer=null;
+const save=(data,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
+const list=m=>Array.isArray(m)?m:[m];
+$("glb").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("zip").disabled=true;say("Reading model...");
+try{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);source=(await l.parseAsync(await f.arrayBuffer(),"")).scene;
+mats={};let n=0;source.updateMatrixWorld(true);source.traverse(o=>{if(o.isMesh)list(o.material).forEach(m=>{if(!Object.values(mats).includes(m)){m.name="mat"+n++;mats[m.name]=m}})});
+height=new THREE.Box3().setFromObject(source).getSize(new THREE.Vector3()).y;$("zip").disabled=false;say("Model ready.")}catch(x){say("Could not read this GLB: "+x.message)}};
+$("zip").onclick=async()=>{try{say("Making ZIP...");const files={};let mtl="";
+for(const [name,m] of Object.entries(mats)){mtl+="newmtl "+name+"\nKd "+(m.map?"1 1 1":m.color.toArray().join(" "))+"\n";
+const i=m.map&&m.map.image;if(i){const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const x=c.getContext("2d");
+x.translate(0,c.height);x.scale(1,m.map.flipY?1:-1);if(m.map.flipY)x.translate(0,-c.height);x.drawImage(i,0,0);
+if(!m.map.flipY){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(i,0,0)}
+files[name+".png"]=new Uint8Array(await(await new Promise(r=>c.toBlob(r))).arrayBuffer());mtl+="map_Kd "+name+".png\n"}}
+let obj=new OBJExporter().parse(source);
+obj=obj.replace(/^vt (\S+) (\S+)/gm,(a,u,v)=>"vt "+u+" "+(1-Number(v)));
+files["character.obj"]=strToU8("mtllib character.mtl\n"+obj);files["character.mtl"]=strToU8(mtl);
+save(zipSync(files),"mixamo-character.zip");say("ZIP downloaded. Now go to step 2.")}catch(x){say("Could not make the ZIP: "+x.message)}};
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,5000),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),clock=new THREE.Clock();
+$("view").append(ren.domElement);ren.setSize($("view").clientWidth,360);cam.aspect=$("view").clientWidth/360;cam.updateProjectionMatrix();scene.add(new THREE.HemisphereLight(0xffffff,0x444444,3));
+ren.setAnimationLoop(()=>{mixer&&mixer.update(clock.getDelta());ren.render(scene,cam)});
+const play=i=>{mixer.stopAllAction();mixer.clipAction(clips[i]).play()};$("clip").onchange=e=>play(+e.target.value);
+$("fbx").onchange=async e=>{const files=[...e.target.files];if(!files.length)return;say("Reading FBX files...");$("save").disabled=true;
+try{let body=null;const found=[];for(const f of files){const o=new FBXLoader().parse(await f.arrayBuffer(),"");let skin=false;o.traverse(c=>{if(c.isSkinnedMesh)skin=true});
+if(skin&&!body)body=o;o.animations.forEach((a,i)=>{a.name=f.name.replace(/\.fbx$/i,"")+(i?" "+(i+1):"");found.push(a)})}
+if(!body)throw new Error("Include the FBX you downloaded With Skin.");
+body.traverse(o=>{if(o.isMesh){const u=o.geometry.attributes.uv;if(u&&list(o.material).some(x=>mats[x.name])){for(let i=0;i<u.count;i++)u.setY(i,1-u.getY(i))}const m=list(o.material).map(x=>mats[x.name]||x);o.material=Array.isArray(o.material)?m:m[0]}});
+if(out)scene.remove(out);out=new THREE.Group();out.add(body);let size=new THREE.Box3().setFromObject(out).getSize(new THREE.Vector3()).y;
+out.scale.setScalar((height||1.7)/(size||1));scene.add(out);const h=height||1.7;cam.position.set(0,h*.7,h*2.6);ctl.target.set(0,h*.5,0);ctl.update();
+clips=found;mixer=new THREE.AnimationMixer(body);$("clip").innerHTML="";clips.forEach((c,i)=>$("clip").add(new Option(c.name,i)));$("clip").disabled=!clips.length;if(clips.length)play(0);
+$("save").disabled=false;say(clips.length+" animation(s) ready.")}catch(x){say("Could not build: "+x.message)}};
+$("save").onclick=async()=>{try{mixer.stopAllAction();const data=await new GLTFExporter().parseAsync(out,{binary:true,animations:clips});save(data,"character-animated.glb");if(clips.length)play(+$("clip").value);say("Saved. You can now compress it on the Compressor page.")}catch(x){say("Export failed: "+x.message)}};
+</script></body></html>
