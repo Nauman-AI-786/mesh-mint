@@ -32,16 +32,31 @@ const armDir=wr.clone().sub(sh),len2=armDir.lengthSq();
 // Vertices at the same position share one node, so UV seams and clothing edges never split.
 const ids=new Map(),pos=[],links=[],maps=parts.map(([g])=>{const p=g.attributes.position,map=[];for(let i=0;i<p.count;i++){const v=V().fromBufferAttribute(p,i),k=v.toArray().map(n=>Math.round(n/H*1e4)).join();if(!ids.has(k)){ids.set(k,pos.length);pos.push(v);links.push(new Set())}map.push(ids.get(k))}
 const ix=g.index,n=ix?ix.count:p.count;for(let i=0;i<n;i+=3){const t=[0,1,2].map(j=>map[ix?ix.getX(i+j):i+j]);for(const a of t)for(const b of t)if(a!==b)links[a].add(b)}return map});
-let W=pos.map(v=>{const side=Math.sign(v.x),m=V(Math.abs(v.x),v.y,v.z),along=m.clone().sub(sh).dot(armDir)/len2,found=[];
+const field=voxels(parts,pos,info,H);
+let W=pos.map((v,vi)=>{const side=Math.sign(v.x),m=V(Math.abs(v.x),v.y,v.z),along=m.clone().sub(sh).dot(armDir)/len2,found=[];
 info.forEach((o,j)=>{if(o.side&&side*o.side<0)return;const arm=o.kind==="arm"||o.kind==="hand";if(arm&&m.x<sh.x*.9)return;if(o.kind==="arm"&&m.x<sh.x*1.35){o.seg.closestPointToPoint(m,true,q);if(m.distanceTo(q)>H*.075)return}if(o.kind==="hand"&&along<.93)return;if(o.kind==="arm"&&along>1.08)return;if(o.kind==="leg"&&v.y>gr.y+H*.04)return;if(o.kind==="head"&&v.y<chin.y-H*.02)return;
-o.seg.closestPointToPoint(v,true,q);found.push([v.distanceTo(q)/H,j])});
-if(!found.length)found.push([0,0]);found.sort((a,b)=>a[0]-b[0]);const w=new Map(),top2=found.slice(0,2).map(([d,j])=>[j,1/(d**6+1e-12)]),sum=top2.reduce((s,x)=>s+x[1],0);top2.forEach(([j,x])=>w.set(j,x/sum));return w});
+o.seg.closestPointToPoint(v,true,q);const g=field[j][vi];found.push([g<Infinity?g+v.distanceTo(q)/H*.15:1+v.distanceTo(q)/H,j])});
+if(!found.length)found.push([0,0]);found.sort((a,b)=>a[0]-b[0]);const w=new Map(),top2=found.slice(0,4).map(([d,j])=>[j,1/((d+.006)**5)]),sum=top2.reduce((s,x)=>s+x[1],0);top2.forEach(([j,x])=>w.set(j,x/sum));return w});
 const soft=i=>info.every((o,j)=>o.kind!=="hand"||!W[i].has(j));
-for(let it=0;it<4;it++)W=W.map((w,i)=>{if(!soft(i)||!links[i].size)return w;const r=new Map();w.forEach((x,j)=>r.set(j,x*.5));links[i].forEach(n=>W[n].forEach((x,j)=>r.set(j,(r.get(j)||0)+x*.5/links[i].size)));return r});
+for(let it=0;it<6;it++)W=W.map((w,i)=>{if(!soft(i)||!links[i].size)return w;const r=new Map();w.forEach((x,j)=>r.set(j,x*.5));links[i].forEach(n=>W[n].forEach((x,j)=>r.set(j,(r.get(j)||0)+x*.5/links[i].size)));return r});
 parts.forEach(([g,mat,src],n)=>{const count=g.attributes.position.count,I=new Uint16Array(count*4),F=new Float32Array(count*4);
 maps[n].forEach((node,i)=>{const best=[...W[node]].sort((a,b)=>b[1]-a[1]).slice(0,4),s=best.reduce((t,x)=>t+x[1],0);best.forEach(([j,x],k)=>{I[i*4+k]=j;F[i*4+k]=x/s})});
 g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(F,4));const mesh=new THREE.SkinnedMesh(g,mat);mesh.name=src.name;mesh.morphTargetInfluences&&src.morphTargetInfluences&&(mesh.morphTargetInfluences=[...src.morphTargetInfluences]);group.add(mesh);mesh.bind(skel,mesh.matrixWorld)});
 return {group,H,align,rest:at.hips,fingers}}
+// Distance from each bone measured THROUGH the body, so an arm cannot pull on the chest next to it.
+function voxels(parts,pos,info,H){const c=H/110,box=new THREE.Box3().setFromPoints(pos).expandByScalar(c*3),n=box.getSize(V()).divideScalar(c).ceil(),nx=n.x,ny=n.y,nz=n.z,N=nx*ny*nz;
+const id=p=>{const x=Math.floor((p.x-box.min.x)/c),y=Math.floor((p.y-box.min.y)/c),z=Math.floor((p.z-box.min.z)/c);return x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?-1:x+nx*(y+ny*z)};
+const type=new Uint8Array(N),t=V(),A=V(),B=V(),C=V();
+for(const [g] of parts){const p=g.attributes.position,ix=g.index,count=ix?ix.count:p.count;for(let i=0;i<count;i+=3){[A,B,C].forEach((v,j)=>v.fromBufferAttribute(p,ix?ix.getX(i+j):i+j));
+const steps=Math.max(1,Math.ceil(Math.max(A.distanceTo(B),B.distanceTo(C),C.distanceTo(A))/c*2));for(let u=0;u<=steps;u++)for(let w=0;w<=steps-u;w++){t.copy(A).multiplyScalar(1-(u+w)/steps).addScaledVector(B,u/steps).addScaledVector(C,w/steps);const k=id(t);if(k>=0)type[k]=1}}}
+const near=[];for(let z=-1;z<2;z++)for(let y=-1;y<2;y++)for(let x=-1;x<2;x++)if(x||y||z)near.push([x+nx*(y+ny*z),[10,14,17][Math.abs(x)+Math.abs(y)+Math.abs(z)-1]]);
+const stack=[0];type[0]=2;while(stack.length){const k=stack.pop(),x=k%nx,y=Math.floor(k/nx)%ny,z=Math.floor(k/nx/ny);for(const [ok,m] of [[x>0,k-1],[x<nx-1,k+1],[y>0,k-nx],[y<ny-1,k+nx],[z>0,k-nx*ny],[z<nz-1,k+nx*ny]])if(ok&&!type[m]){type[m]=2;stack.push(m)}}
+const solid=i=>type[i]!==2,at=pos.map(id);
+return info.map(o=>{const dist=new Int32Array(N).fill(1e9),buckets=[[]],seed=k=>{dist[k]=0;buckets[0].push(k)};
+for(let i=0;i<=80;i++){const k=id(o.seg.at(i/80,t));if(k>=0&&solid(k))seed(k)}
+if(!buckets[0].length){o.seg.at(.5,t);let best=0,bd=Infinity;pos.forEach((p,i)=>{const d=p.distanceToSquared(t);if(d<bd){bd=d;best=i}});seed(at[best])}
+for(let d=0;d<buckets.length;d++)for(const k of buckets[d]||[]){if(dist[k]!==d)continue;for(const [off,cost] of near){const m=k+off,nd=d+cost;if(m>=0&&m<N&&solid(m)&&nd<dist[m]){dist[m]=nd;(buckets[nd]||=[]).push(m)}}}
+return at.map(k=>dist[k]<1e9?dist[k]/10*c/H:Infinity)})}
 export function animations(r){const list=makeClips(r.H),Q=THREE.Quaternion;
 const extra=(name,curl)=>{const c=list[0].clone();c.name=name;c.curl=curl;return c};if(r.fingers)list.push(extra("Fist",75),extra("Open hands",0));
 for(const clip of list){for(const t of clip.tracks){const [bone,prop]=t.name.split("."),v=t.values;
