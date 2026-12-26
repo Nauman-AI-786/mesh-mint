@@ -154,7 +154,7 @@ $("compressBtn").onclick=async()=>{
     $("originalSize").textContent=formatBytes(inputSize);$("outputSize").textContent=formatBytes(outputSize);
     $("triangleCount").textContent=`${result.before.triangles.toLocaleString()} → ${result.after.triangles.toLocaleString()}`;
     $("textureCount").textContent=`${result.before.textures} → ${result.after.textures}`;
-    $("resultNotice").textContent=grew?"The optimized result was larger than the input. The downloadable file is the untouched original.":`Optimized successfully · ${result.animations} animation${result.animations===1?"":"s"} retained · ${result.convertedTextures} texture(s) converted/resized.`;
+    $("resultNotice").textContent=grew?"The optimized result was larger than the input. The downloadable file is the untouched original.":`Optimized successfully · ${result.animations} animation${result.animations===1?"":"s"} retained · ${result.convertedTextures} texture(s) converted/resized.${result.skippedTextures ? ` ${result.skippedTextures} texture(s) could not be read and were left unchanged.` : ""}`;
     await afterViewer.load(await state.outputBlob.arrayBuffer());
     $("afterTag").textContent=grew?"ORIGINAL RETAINED":"OPTIMIZED";$("afterReset").disabled=false;
     $("downloadBtn").disabled=false;setStatus(grew?"Compression increased the file size, so the original is kept for download.":"Your optimized GLB is ready to download.","success");

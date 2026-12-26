@@ -28,7 +28,7 @@ function getStats(document) {
 }
 async function optimizeTextures(document, maxEdge, convertWebP, signal, onProgress) {
   const textures = document.getRoot().listTextures();
-  let changed = 0;
+  let changed = 0, options_skipped = 0;
   for (let i = 0; i < textures.length; i++) {
     abortIfNeeded(signal);
     const texture = textures[i];
@@ -60,13 +60,13 @@ async function optimizeTextures(document, maxEdge, convertWebP, signal, onProgre
       bitmap.close();
     } catch (error) {
       if (bitmap) bitmap.close();
-      if (convertWebP) throw new Error(`A texture could not be converted to WebP: ${error.message}`);
+      options_skipped++;
       // Keep an unsupported or undecodable texture untouched rather than corrupting it.
     }
     emit(onProgress, 18 + Math.round(((i + 1) / Math.max(1, textures.length)) * 30), "Optimizing textures…");
   }
   if (convertWebP && changed > 0) document.createExtension(EXTTextureWebP).setRequired(true);
-  return changed;
+  return { changed, skipped: options_skipped };
 }
 export async function inspectGLB(buffer) {
   const doc = await io.readBinary(new Uint8Array(buffer));
@@ -80,7 +80,7 @@ export async function compressGLB(buffer, options, signal, onProgress) {
   abortIfNeeded(signal);
   const before = getStats(document);
   emit(onProgress, 16, "Reading model complete");
-  const converted = await optimizeTextures(document, Number(options.textureSize), Boolean(options.webp), signal, onProgress);
+  const tex = await optimizeTextures(document, Number(options.textureSize), Boolean(options.webp), signal, onProgress);
   abortIfNeeded(signal);
   if (options.prune) {
     emit(onProgress, 53, "Removing unused data…");
@@ -96,5 +96,5 @@ export async function compressGLB(buffer, options, signal, onProgress) {
   const output = await io.writeBinary(document);
   abortIfNeeded(signal);
   emit(onProgress, 100, "Compression complete");
-  return { output, before, after: getStats(document), convertedTextures: converted, animations: document.getRoot().listAnimations().length };
+  return { output, before, after: getStats(document), convertedTextures: tex.changed, skippedTextures: tex.skipped, animations: document.getRoot().listAnimations().length };
 }
