@@ -13,9 +13,9 @@
   }
   </script></head><body>
 <p><a href="./">← Compressor</a></p><h1>Rig and animate with Mixamo</h1>
-<section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb" accept=".glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
+<section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
 <section><h2>2. Rig it on Mixamo</h2><p>Open <a href="https://www.mixamo.com" target="_blank" rel="noreferrer">mixamo.com</a>, tap Upload Character, choose the ZIP and place the markers. Download it as FBX Binary, With Skin. Then download more animations as Without Skin.</p></section>
-<section><h2>3. Build one animated GLB</h2><p>Choose all the FBX files together.</p><input type="file" id="fbx" accept=".fbx" multiple><div id="view"></div><p><select id="clip" disabled></select> <button id="save" disabled>Download animated GLB</button></p></section>
+<section><h2>3. Build one animated GLB</h2><p>Choose all the FBX files together.</p><input type="file" id="fbx" multiple><div id="view"></div><p><select id="clip" disabled></select> <button id="save" disabled>Download animated GLB</button></p></section>
 <p id="msg" role="status"></p>
 <script type="module">
 import * as THREE from "three";
@@ -24,7 +24,7 @@ import {FBXLoader} from "three/addons/loaders/FBXLoader.js";
 import {OBJExporter} from "three/addons/exporters/OBJExporter.js";
 import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
-import {zipSync,strToU8} from "three/addons/libs/fflate.module.js";
+import {zipSync,unzipSync,strToU8} from "three/addons/libs/fflate.module.js";
 import {MeshoptDecoder} from "meshoptimizer";
 const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
 let source=null,mats={},height=0,out=null,clips=[],mixer=null;
@@ -49,7 +49,9 @@ $("view").append(ren.domElement);ren.setSize($("view").clientWidth,360);cam.aspe
 ren.setAnimationLoop(()=>{mixer&&mixer.update(clock.getDelta());ren.render(scene,cam)});
 const play=i=>{mixer.stopAllAction();mixer.clipAction(clips[i]).play()};$("clip").onchange=e=>play(+e.target.value);
 $("fbx").onchange=async e=>{const files=[...e.target.files];if(!files.length)return;say("Reading FBX files...");$("save").disabled=true;
-try{let body=null;const found=[];for(const f of files){const o=new FBXLoader().parse(await f.arrayBuffer(),"");let skin=false;o.traverse(c=>{if(c.isSkinnedMesh)skin=true});
+try{let body=null;const found=[];const items=[];for(const f of files){const buf=await f.arrayBuffer();if(/\.zip$/i.test(f.name)){for(const [n,d] of Object.entries(unzipSync(new Uint8Array(buf))))if(/\.fbx$/i.test(n))items.push({name:n.split("/").pop(),data:d.slice().buffer})}else if(/\.fbx$/i.test(f.name))items.push({name:f.name,data:buf})}
+if(!items.length)throw new Error("No FBX file found. Choose the .fbx file from Mixamo, or a ZIP that contains it.");
+for(const f of items){const o=new FBXLoader().parse(f.data,"");let skin=false;o.traverse(c=>{if(c.isSkinnedMesh)skin=true});
 if(skin&&!body)body=o;o.animations.forEach((a,i)=>{a.name=f.name.replace(/\.fbx$/i,"")+(i?" "+(i+1):"");found.push(a)})}
 if(!body)throw new Error("Include the FBX you downloaded With Skin.");
 body.traverse(o=>{if(o.isMesh){const u=o.geometry.attributes.uv;if(u&&list(o.material).some(x=>mats[x.name])){for(let i=0;i<u.count;i++)u.setY(i,1-u.getY(i))}const m=list(o.material).map(x=>mats[x.name]||x);o.material=Array.isArray(o.material)?m:m[0]}});
