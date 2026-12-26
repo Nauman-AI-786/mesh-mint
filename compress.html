@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Compress GLB 3D models locally in your browser. Free, private, and built for game and web developers.">
+  <title>MeshMint — GLB Compressor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="site-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="MeshMint home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>meshmint<span class="brand-dot">.</span></span>
+      </a>
+      <div class="top-meta"><span class="privacy-dot"></span> LOCAL PROCESSING <span class="top-sep">/</span> FREE FOREVER</div>
+      <a class="github-link" href="./">STUDIO</a> <a class="github-link" href="convert.html">CONVERT</a> <a class="github-link" href="autorig.html">AUTO RIG</a> <a class="github-link" href="mixamo.html">MIXAMO</a> <a class="github-link" href="https://gltf-transform.dev/" target="_blank" rel="noreferrer">ENGINE DOCS <span>↗</span></a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow"><span class="eyebrow-line"></span> THE BROWSER-BASED 3D WORKBENCH</div>
+        <h1>Make your 3D assets<br><span>lighter.</span></h1>
+        <p class="hero-copy">Compress GLB models for games and the web. Keep the detail. Lose the weight. Your files never leave this device.</p>
+      </section>
+
+      <section class="workspace" aria-label="GLB compression workspace">
+        <div class="upload-panel" id="dropZone">
+          <input id="fileInput" type="file" accept=".glb,model/gltf-binary" hidden>
+          <div class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg></div>
+          <h2>Drop your GLB file here</h2>
+          <p>or <button class="text-button" id="browseBtn" type="button">browse files</button> from your device</p>
+          <div class="upload-foot"><span>.GLB ONLY</span><span>·</span><span>MAX FILE SIZE DEPENDS ON DEVICE MEMORY</span></div>
+        </div>
+
+        <div class="file-strip hidden" id="fileStrip">
+          <div class="file-type">GLB</div>
+          <div class="file-details"><strong id="fileName">model.glb</strong><span id="fileMeta">0 MB · Ready</span></div>
+          <button class="icon-button" id="removeFileBtn" type="button" aria-label="Remove file" title="Remove file">×</button>
+        </div>
+
+        <div class="preview-grid">
+          <article class="preview-card">
+            <div class="preview-heading"><div><span class="step-index">01</span><h3>Original</h3></div><span class="preview-tag" id="beforeTag">WAITING FOR FILE</span></div>
+            <div class="viewport" id="beforeViewport"><div class="viewport-empty"><div class="wire-cube">◇</div><span>3D PREVIEW</span></div></div>
+            <div class="preview-controls"><button type="button" class="subtle-button" id="beforeReset" disabled>↺ Reset view</button><div class="anim-control"><select id="beforeAnimation" aria-label="Original animation" disabled><option value="">No animations</option></select><button type="button" class="play-button" id="beforePlay" disabled>▶</button></div></div>
+          </article>
+          <article class="preview-card">
+            <div class="preview-heading"><div><span class="step-index">02</span><h3>Optimized</h3></div><span class="preview-tag accent-tag" id="afterTag">NOT PROCESSED</span></div>
+            <div class="viewport" id="afterViewport"><div class="viewport-empty"><div class="wire-cube">◇</div><span>OPTIMIZED PREVIEW</span></div></div>
+            <div class="preview-controls"><button type="button" class="subtle-button" id="afterReset" disabled>↺ Reset view</button><div class="anim-control"><select id="afterAnimation" aria-label="Optimized animation" disabled><option value="">No animations</option></select><button type="button" class="play-button" id="afterPlay" disabled>▶</button></div></div>
+          </article>
+        </div>
+
+        <div class="settings-results">
+          <section class="settings-card">
+            <div class="section-heading"><div><span class="step-index">03</span><h3>Compression settings</h3></div><span class="tiny-label">TUNE YOUR OUTPUT</span></div>
+            <div class="preset-label">QUICK PRESET</div>
+            <div class="preset-row" role="group" aria-label="Compression preset">
+              <button class="preset" data-preset="high" type="button"><strong>High quality</strong><span>Keep more detail</span></button>
+              <button class="preset selected" data-preset="balanced" type="button"><strong>Balanced</strong><span>Everyday use</span></button>
+              <button class="preset" data-preset="smallest" type="button"><strong>Smallest</strong><span>Minimize size</span></button>
+            </div>
+            <div class="options-heading"><span>ADVANCED OPTIONS</span><span class="tiny-label">CUSTOMIZE</span></div>
+            <label class="setting-row"><span><strong>Texture max size</strong><small>Resize large textures (longest edge)</small></span><select id="textureSize"><option value="2048">2048 px</option><option value="1024" selected>1024 px</option><option value="512">512 px</option></select></label>
+            <label class="setting-row"><span><strong>WebP textures</strong><small>Convert embedded images to WebP</small></span><input class="switch" id="webpOption" type="checkbox" checked></label>
+            <label class="setting-row"><span><strong>Meshopt compression</strong><small>Compress geometry and animation streams</small></span><input class="switch" id="meshoptOption" type="checkbox" checked></label>
+            <label class="setting-row"><span><strong>Remove unused data</strong><small>Prune unused resources and deduplicate</small></span><input class="switch" id="pruneOption" type="checkbox" checked></label>
+            <div class="settings-note"><span>ⓘ</span> Meshopt reduces number precision slightly (quantization). Texture resizing and WebP can also change visual quality. Original files are never overwritten.</div>
+            <button class="primary-button" id="compressBtn" type="button" disabled><span class="button-icon">✦</span> Compress GLB <span class="button-arrow">→</span></button>
+            <div class="progress-wrap hidden" id="progressWrap"><div class="progress-top"><span id="progressLabel">Preparing model…</span><span id="progressPercent">0%</span></div><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><button type="button" id="cancelBtn" class="cancel-button">Cancel process</button></div>
+            <p class="status-message" id="statusMessage" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="results-card">
+            <div class="section-heading"><div><span class="step-index">04</span><h3>Results</h3></div><span class="tiny-label">LIVE COMPARISON</span></div>
+            <div class="saving-panel"><span class="saving-label">SPACE SAVED</span><div class="saving-value" id="savedPercent">—<small>%</small></div><div class="saving-bar"><span id="savingBar"></span></div><p id="savingCaption">Compress a model to see your results.</p></div>
+            <div class="size-comparison"><div><span>ORIGINAL SIZE</span><strong id="originalSize">—</strong></div><div class="size-arrow">→</div><div><span>OUTPUT SIZE</span><strong id="outputSize">—</strong></div></div>
+            <div class="stats-grid"><div class="stat"><span>TRIANGLES</span><strong id="triangleCount">—</strong></div><div class="stat"><span>TEXTURES</span><strong id="textureCount">—</strong></div></div>
+            <div class="result-notice" id="resultNotice">Your model statistics will appear here after loading.</div>
+            <button class="download-button" id="downloadBtn" type="button" disabled>↓ <span>Download optimized GLB</span></button>
+            <p class="download-caption">No account. No upload. No limits imposed by a server.</p>
+          </section>
+        </div>
+      </section>
+      <section class="trust-row"><div><span class="trust-icon">⌘</span><span><strong>100% local</strong><small>Files stay on your device</small></span></div><div><span class="trust-icon">◈</span><span><strong>Animation-aware</strong><small>Preserves animation data</small></span></div><div><span class="trust-icon">↗</span><span><strong>Game-ready</strong><small>Standard GLB output</small></span></div></section>
+    </main>
+    <footer><span>© 2026 MESHMINT</span><span>BUILT FOR THE PEOPLE WHO BUILD WORLDS.</span><a href="https://gltf-transform.dev/" target="_blank" rel="noreferrer">POWERED BY GLTF-TRANSFORM ↗</a></footer>
+  </div>
+</body>
+</html>

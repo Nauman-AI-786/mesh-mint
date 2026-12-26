@@ -1,7 +1,7 @@
 import { WebIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTTextureWebP } from "@gltf-transform/extensions";
-import { dedup, prune, meshopt } from "@gltf-transform/functions";
-import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
+import { dedup, prune, meshopt, weld, simplify } from "@gltf-transform/functions";
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
 
 const io = new WebIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   "meshopt.decoder": MeshoptDecoder,
@@ -38,7 +38,7 @@ async function optimizeTextures(document, maxEdge, convertWebP, signal, onProgre
     if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) continue;
     let bitmap;
     try {
-      bitmap = await createImageBitmap(new Blob([source], { type: mime }));
+      bitmap = await createImageBitmap(new Blob([source], { type: mime }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
       let width = bitmap.width, height = bitmap.height;
       const scale = Math.min(1, maxEdge / Math.max(width, height));
       const targetW = Math.max(1, Math.round(width * scale));
@@ -53,9 +53,12 @@ async function optimizeTextures(document, maxEdge, convertWebP, signal, onProgre
         const blob = await new Promise((resolve, reject) => {
           canvas.toBlob(b => b ? resolve(b) : reject(new Error("Texture conversion failed.")), targetMime, targetMime === "image/webp" ? 0.82 : undefined);
         });
-        texture.setImage(new Uint8Array(await blob.arrayBuffer()));
-        texture.setMimeType(targetMime);
-        changed++;
+        // Safari may silently return PNG for WebP, so trust blob.type. Never grow a texture that was not resized.
+        if (scale < 1 || blob.size < source.byteLength) {
+          texture.setImage(new Uint8Array(await blob.arrayBuffer()));
+          texture.setMimeType(blob.type);
+          changed++;
+        }
       }
       bitmap.close();
     } catch (error) {
@@ -65,7 +68,7 @@ async function optimizeTextures(document, maxEdge, convertWebP, signal, onProgre
     }
     emit(onProgress, 18 + Math.round(((i + 1) / Math.max(1, textures.length)) * 30), "Optimizing textures…");
   }
-  if (convertWebP && changed > 0) document.createExtension(EXTTextureWebP).setRequired(true);
+  if (textures.some(t => t.getMimeType() === "image/webp")) document.createExtension(EXTTextureWebP).setRequired(true);
   return { changed, skipped: options_skipped };
 }
 export async function inspectGLB(buffer) {
@@ -87,6 +90,10 @@ export async function compressGLB(buffer, options, signal, onProgress) {
     await document.transform(dedup(), prune());
   }
   abortIfNeeded(signal);
+  if (options.ratio < 1) {
+    await MeshoptSimplifier.ready;
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: options.ratio, error: 0.01 }));
+  }
   if (options.meshopt) {
     emit(onProgress, 70, "Compressing geometry and animation data…");
     await document.transform(meshopt({ encoder: MeshoptEncoder, level: options.level || "medium" }));

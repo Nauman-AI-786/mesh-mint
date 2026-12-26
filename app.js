@@ -9,9 +9,10 @@ const state = { file: null, originalBuffer: null, outputBlob: null, outputName: 
 const formatBytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n/1024).toFixed(1)} KB` : `${(n/1048576).toFixed(2)} MB`;
 const setStatus = (message, type="") => { $("statusMessage").textContent = message; $("statusMessage").className = `status-message ${type}`; };
 function progress(percent, label) { $("progressFill").style.width = `${percent}%`; $("progressPercent").textContent = `${percent}%`; $("progressLabel").textContent = label; }
-function resetResults() {
+function resetResults(keepStats) {
   $("savedPercent").innerHTML = `—<small>%</small>`; $("savingBar").style.width = "0%"; $("savingCaption").textContent = "Compress a model to see your results.";
-  $("originalSize").textContent = $("outputSize").textContent = $("triangleCount").textContent = $("textureCount").textContent = "—";
+  $("outputSize").textContent = "—";
+  if (!keepStats) $("originalSize").textContent = $("triangleCount").textContent = $("textureCount").textContent = "—";
   $("resultNotice").textContent = "Your model statistics will appear here after loading.";
   $("downloadBtn").disabled = true; state.outputBlob = null;
 }
@@ -51,6 +52,7 @@ class ModelViewer {
     if (!this.actions.length) { select.add(new Option("No animations", "")); select.disabled = true; play.disabled = true; }
     else { this.actions.forEach((a,i) => select.add(new Option(a.name, String(i)))); select.disabled = false; play.disabled = false; }
     reset.disabled = false;
+    this.playing = false; play.textContent = "▶";
     select.onchange = () => this.play(Number(select.value));
     play.onclick = () => this.toggle();
   }
@@ -134,16 +136,16 @@ const presets={
   balanced:{textureSize:"1024",webp:true,meshopt:true,prune:true,level:"medium"},
   smallest:{textureSize:"512",webp:true,meshopt:true,prune:true,level:"high"}
 };
-function applyPreset(name){const p=presets[name];$("textureSize").value=p.textureSize;$("webpOption").checked=p.webp;$("meshoptOption").checked=p.meshopt;$("pruneOption").checked=p.prune;document.querySelectorAll(".preset").forEach(b=>b.classList.toggle("selected",b.dataset.preset===name));}
+let level="medium";
+function applyPreset(name){const p=presets[name];level=p.level;$("textureSize").value=p.textureSize;$("webpOption").checked=p.webp;$("meshoptOption").checked=p.meshopt;$("pruneOption").checked=p.prune;document.querySelectorAll(".preset").forEach(b=>b.classList.toggle("selected",b.dataset.preset===name));}
 document.querySelectorAll(".preset").forEach(b=>b.addEventListener("click",()=>applyPreset(b.dataset.preset)));
 ["textureSize","webpOption","meshoptOption","pruneOption"].forEach(id=>$(id).addEventListener("change",()=>document.querySelectorAll(".preset").forEach(b=>b.classList.remove("selected"))));
 $("cancelBtn").onclick=()=>state.controllers.at(-1)?.abort();
 $("compressBtn").onclick=async()=>{
   if(!state.file||state.busy)return;
-  const controller=new AbortController();state.controllers.push(controller);setBusy(true);setStatus("");progress(1,"Starting…");resetResults();
+  const controller=new AbortController();state.controllers.push(controller);setBusy(true);setStatus("");progress(1,"Starting…");resetResults(true);afterViewer.clearModel();$("afterTag").textContent="NOT PROCESSED";
   try{
-    const preset=document.querySelector(".preset.selected")?.dataset.preset||"balanced";
-    const result=await compressGLB(state.originalBuffer,{textureSize:$("textureSize").value,webp:$("webpOption").checked,meshopt:$("meshoptOption").checked,prune:$("pruneOption").checked,level:presets[preset].level},controller.signal,p=>progress(p.percent,p.label));
+        const result=await compressGLB(state.originalBuffer,{textureSize:$("textureSize").value,webp:$("webpOption").checked,meshopt:$("meshoptOption").checked,prune:$("pruneOption").checked,level},controller.signal,p=>progress(p.percent,p.label));
     if(controller.signal.aborted)throw new DOMException("Compression cancelled.","AbortError");
     const inputSize=state.file.size, candidate=new Blob([result.output],{type:"model/gltf-binary"});
     const grew=candidate.size>=inputSize;state.outputBlob=grew?new Blob([state.originalBuffer],{type:"model/gltf-binary"}):candidate;

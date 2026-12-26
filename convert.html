@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeshMint - 3D converter</title><style>body{margin:0 auto;max-width:720px;padding:18px;background:#111216;color:#f2f2ee;font:16px/1.6 system-ui,sans-serif}a{color:#b7f34a}section{background:#1a1c21;border:1px solid #33363d;border-radius:14px;padding:16px;margin:14px 0}button,select{min-height:44px;border-radius:10px;border:0;padding:8px 16px;font:inherit;font-weight:700;background:#b7f34a;color:#111}button:disabled{opacity:.4}input{display:block;margin:10px 0;max-width:100%}#view{height:360px;background:#1c1f24;border-radius:12px;overflow:hidden}</style> <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script></head><body>
+<p><a href="./">Studio</a> · <a href="compress.html">Compressor</a> · <a href="convert.html">Convert</a> · <a href="autorig.html">Auto rig</a> · <a href="mixamo.html">Mixamo</a></p>
+<h1>Convert 3D files</h1>
+<section><p>Open GLB, self-contained GLTF, FBX, OBJ, STL or PLY. Files stay on your device.</p>
+<input type="file" id="in" accept=".glb,.gltf,.fbx,.obj,.stl,.ply"><div id="view"></div>
+<p><select id="fmt"><option value="glb">GLB (keeps textures and animation)</option><option value="obj">OBJ (shape only)</option><option value="stl">STL (3D printing)</option><option value="ply">PLY</option></select> <button id="go" disabled>Convert and download</button></p>
+<p id="msg" role="status"></p></section>
+<script type="module">
+import * as THREE from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {FBXLoader} from "three/addons/loaders/FBXLoader.js";
+import {OBJLoader} from "three/addons/loaders/OBJLoader.js";
+import {STLLoader} from "three/addons/loaders/STLLoader.js";
+import {PLYLoader} from "three/addons/loaders/PLYLoader.js";
+import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
+import {OBJExporter} from "three/addons/exporters/OBJExporter.js";
+import {STLExporter} from "three/addons/exporters/STLExporter.js";
+import {PLYExporter} from "three/addons/exporters/PLYExporter.js";
+import {MeshoptDecoder} from "meshoptimizer";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
+let model=null,clips=[],name="model";
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,1e6),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement);
+$("view").append(ren.domElement);const w=$("view").clientWidth;ren.setSize(w,360);cam.aspect=w/360;cam.updateProjectionMatrix();
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,3));ren.setAnimationLoop(()=>ren.render(scene,cam));
+function mesh(g){if(!g.attributes.normal)g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:!!g.attributes.color}))}
+async function read(f){const ext=f.name.split(".").pop().toLowerCase(),data=await f.arrayBuffer(),text=()=>new TextDecoder().decode(data);
+if(ext==="glb"||ext==="gltf"){const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);const g=await l.parseAsync(data,"");return [g.scene,g.animations]}
+if(ext==="fbx"){const o=new FBXLoader().parse(data,"");return [o,o.animations]}
+if(ext==="obj")return [new OBJLoader().parse(text()),[]];
+if(ext==="stl")return [mesh(new STLLoader().parse(data)),[]];
+if(ext==="ply"){const g=new PLYLoader().parse(data);if(!g.index)throw new Error("Point clouds are not supported.");return [mesh(g),[]]}
+throw new Error("Unsupported file type.")}
+$("in").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("go").disabled=true;if(model)scene.remove(model);model=null;say("Reading...");
+try{[model,clips]=await read(f);name=f.name.replace(/\.[^.]+$/,"");scene.add(model);
+const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()).length()||1;
+ctl.target.copy(c);cam.position.copy(c).add(new THREE.Vector3(s,s*.6,s));ctl.update();$("go").disabled=false;say("Model ready.")}
+catch(x){say("Could not read this file: "+x.message)}};
+$("go").onclick=async()=>{try{say("Converting...");const t=$("fmt").value;model.updateMatrixWorld(true);let data;
+if(t==="glb")data=await new GLTFExporter().parseAsync(model,{binary:true,animations:clips});
+else if(t==="obj")data=new OBJExporter().parse(model);
+else if(t==="stl")data=new STLExporter().parse(model,{binary:true});
+else data=await new Promise(r=>new PLYExporter().parse(model,r,{binary:true}));
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name+"."+t;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);say("Saved "+a.download)}
+catch(x){say("Conversion failed: "+x.message)}};
+</script></body></html>

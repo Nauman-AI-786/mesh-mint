@@ -12,7 +12,7 @@
     }
   }
   </script></head><body>
-<p><a href="./">← Compressor</a></p><h1>Rig and animate with Mixamo</h1>
+<p><a href="./">Studio</a> · <a href="compress.html">Compressor</a> · <a href="convert.html">Convert</a> · <a href="autorig.html">Auto rig</a> · <a href="mixamo.html">Mixamo</a></p><h1>Rig and animate with Mixamo</h1>
 <section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
 <section><h2>2. Rig it on Mixamo</h2><p>Open <a href="https://www.mixamo.com" target="_blank" rel="noreferrer">mixamo.com</a>, tap Upload Character, choose the ZIP and place the markers. Download it as FBX Binary, With Skin. Then download more animations as Without Skin.</p></section>
 <section><h2>3. Build one animated GLB</h2><p>Choose all the FBX files together.</p><input type="file" id="fbx" multiple><div id="view"></div><p><select id="clip" disabled></select> <button id="save" disabled>Download animated GLB</button></p></section>
@@ -54,7 +54,7 @@ if(!items.length)throw new Error("No FBX file found. Choose the .fbx file from M
 for(const f of items){const o=new FBXLoader().parse(f.data,"");let skin=false;o.traverse(c=>{if(c.isSkinnedMesh)skin=true});
 if(skin&&!body)body=o;o.animations.forEach((a,i)=>{a.name=f.name.replace(/\.fbx$/i,"")+(i?" "+(i+1):"");found.push(a)})}
 if(!body)throw new Error("Include the FBX you downloaded With Skin.");
-body.traverse(o=>{if(o.isMesh){const u=o.geometry.attributes.uv;if(u&&list(o.material).some(x=>mats[x.name])){for(let i=0;i<u.count;i++)u.setY(i,1-u.getY(i))}const m=list(o.material).map(x=>mats[x.name]||x);o.material=Array.isArray(o.material)?m:m[0]}});
+const flipped=new Set();body.traverse(o=>{if(o.isMesh){const u=o.geometry.attributes.uv;if(u&&!flipped.has(u)&&list(o.material).some(x=>mats[x.name])){flipped.add(u);for(let i=0;i<u.count;i++)u.setY(i,1-u.getY(i))}const m=list(o.material).map(x=>mats[x.name]||x);o.material=Array.isArray(o.material)?m:m[0]}});
 if(out)scene.remove(out);out=new THREE.Group();out.add(body);let size=new THREE.Box3().setFromObject(out).getSize(new THREE.Vector3()).y;
 out.scale.setScalar((height||1.7)/(size||1));scene.add(out);const h=height||1.7;cam.position.set(0,h*.7,h*2.6);ctl.target.set(0,h*.5,0);ctl.update();
 clips=found;mixer=new THREE.AnimationMixer(body);$("clip").innerHTML="";clips.forEach((c,i)=>$("clip").add(new Option(c.name,i)));$("clip").disabled=!clips.length;if(clips.length)play(0);
