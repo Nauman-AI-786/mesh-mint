@@ -35,7 +35,7 @@ $("view").append(ren.domElement);const w=$("view").clientWidth;ren.setSize(w,440
 let model,mixer,now;ren.setAnimationLoop(()=>{mixer?.update(clock.getDelta());ren.render(scene,cam)});
 async function load(buf){const g=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf,"");if(model)scene.remove(model);model=g.scene;scene.add(model);mixer=new THREE.AnimationMixer(model);now=null;$("down").disabled=true;
 const b=new THREE.Box3().setFromObject(model),c=b.getCenter(new THREE.Vector3()),h=b.max.y-b.min.y;ctl.target.copy(c);cam.position.set(c.x,c.y,c.z+h*2.2);ctl.update();
-$("anims").innerHTML="";for(const clip of g.animations){const el=document.createElement("button");el.textContent=clip.name;el.onclick=()=>{now=clip;mixer.stopAllAction();mixer.clipAction(clip).play();$("down").disabled=false};$("anims").append(el)}say(g.animations.length+" animation(s).")}
+$("anims").innerHTML="";for(const clip of g.animations){const el=document.createElement("button");el.textContent=clip.name;el.onclick=()=>{now=clip;mixer.stopAllAction();mixer.clipAction(clip).play();$("down").disabled=false;[...$("anims").children].forEach(b=>b.classList.toggle("on",b===el))};$("anims").append(el)}say(g.animations.length+" animation(s).");$("anims").firstChild?.click()}
 const fail=x=>say("Could not open: "+x.message);
 $("file").onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer()).catch(fail)};
 $("down").onclick=async()=>{mixer.stopAllAction();const d=await new GLTFExporter().parseAsync(model,{binary:true,animations:[now]}),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d]));a.download="character-"+now.name.replace(/ /g,"-")+".glb";a.click();mixer.clipAction(now).play()};

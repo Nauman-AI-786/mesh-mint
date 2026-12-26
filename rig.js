@@ -39,6 +39,10 @@ o.seg.closestPointToPoint(v,true,q);const g=field[j][vi];found.push([g<Infinity?
 if(!found.length)found.push([0,0]);found.sort((a,b)=>a[0]-b[0]);const w=new Map(),top2=found.slice(0,4).map(([d,j])=>[j,1/((d+.006)**5)]),sum=top2.reduce((s,x)=>s+x[1],0);top2.forEach(([j,x])=>w.set(j,x/sum));return w});
 const soft=i=>info.every((o,j)=>o.kind!=="hand"||!W[i].has(j));
 for(let it=0;it<6;it++)W=W.map((w,i)=>{if(!soft(i)||!links[i].size)return w;const r=new Map();w.forEach((x,j)=>r.set(j,x*.5));links[i].forEach(n=>W[n].forEach((x,j)=>r.set(j,(r.get(j)||0)+x*.5/links[i].size)));return r});
+const axis=el.clone().sub(sh).normalize(),upper={"1":bones.findIndex(b=>b.name==="upperArmL"),"-1":bones.findIndex(b=>b.name==="upperArmR")};
+W=W.map((w,i)=>{const v=pos[i],m=V(Math.abs(v.x),v.y,v.z).sub(sh),t=m.dot(axis)/H,off=m.addScaledVector(axis,-t*H).length()/H;if(t<-.08||t>.09||off>.11)return w;
+const f=THREE.MathUtils.smoothstep(t,-.05,.08),arm=upper[Math.sign(v.x)||1],r=new Map();let other=0;w.forEach((x,j)=>{if(info[j].kind!=="arm")other+=x});
+if(other>0)w.forEach((x,j)=>{if(info[j].kind!=="arm")r.set(j,x/other*(1-f))});else r.set(2,1-f);r.set(arm,f);return r});
 parts.forEach(([g,mat,src],n)=>{const count=g.attributes.position.count,I=new Uint16Array(count*4),F=new Float32Array(count*4);
 maps[n].forEach((node,i)=>{const best=[...W[node]].sort((a,b)=>b[1]-a[1]).slice(0,4),s=best.reduce((t,x)=>t+x[1],0);best.forEach(([j,x],k)=>{I[i*4+k]=j;F[i*4+k]=x/s})});
 g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(F,4));const mesh=new THREE.SkinnedMesh(g,mat);mesh.name=src.name;mesh.morphTargetInfluences&&src.morphTargetInfluences&&(mesh.morphTargetInfluences=[...src.morphTargetInfluences]);group.add(mesh);mesh.bind(skel,mesh.matrixWorld)});
@@ -68,17 +72,17 @@ clip.tracks.push(new THREE.QuaternionKeyframeTrack("finger"+k+j+s+".quaternion",
 return list}
 function makeClips(H){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
 const names=["hips","spine","chest","neck","upperArmL","upperArmR","foreArmL","foreArmR","thighL","thighR","shinL","shinR"];
-function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-72);o.upperArmR=q(0,0,72);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
+function clip(name,dur,fn){const T=[],F=[],pos=[];for(let i=0;i<=32;i++){const p=i/32*Math.PI*2,o={},m=[0,0];for(const n of names)o[n]=q();o.upperArmL=q(0,0,-66);o.upperArmR=q(0,0,66);o.foreArmL=q(0,-10,0);o.foreArmR=q(0,10,0);
 fn(p,o,m,M(0,S(p)));T.push(dur*i/32);F.push(o);pos.push(H*m[0],H*(.52+m[1]),0)}
 const tr=names.map(n=>new THREE.QuaternionKeyframeTrack(n+".quaternion",T,F.flatMap(f=>f[n].toArray())));tr.push(new THREE.VectorKeyframeTrack("hips.position",T,pos));return new THREE.AnimationClip(name,dur,tr)}
-const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-72*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
+const gait=(leg,knee,arm,elbow,lean,bob)=>(p,o,m)=>{o.spine=q(lean);for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){o["thigh"+t]=q(-leg*S(p+ph));o["shin"+t]=q(knee*M(0,Math.cos(p+ph)));o["upperArm"+t]=q(arm*S(p+ph)).multiply(q(0,0,-66*d));o["foreArm"+t]=q(0,-elbow*d,0)}m[1]=bob*A(Math.cos(p))};
 const squat=(o,m,k)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-80*k);o["shin"+t]=q(95*k)}o.spine=q(22*k);m[1]=-.17*k};
 return [
 clip("Idle",2.4,(p,o)=>{o.chest=q(2*S(p))}),
 clip("Walk",1.1,gait(28,45,22,18,3,.012)),
 clip("Run",.7,gait(45,85,40,75,12,.03)),
 clip("Sneak",1.8,(p,o,m)=>{gait(25,60,12,60,30,0)(p,o,m);o.neck=q(-20);m[1]=-.06}),
-clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-72+120*k);o.upperArmR=q(0,0,72-120*k);m[1]=.18*k}),
+clip("Jump",1.2,(p,o,m,k)=>{squat(o,m,k*.5);o.upperArmL=q(0,0,-66+120*k);o.upperArmR=q(0,0,66-120*k);m[1]=.18*k}),
 clip("Wave",1.6,(p,o)=>{o.upperArmR=q(0,0,-5);o.foreArmR=q(0,0,-85+25*S(p*3))}),
 clip("Salute",2.4,(p,o)=>{o.upperArmR=q(0,0,-8);o.foreArmR=q(0,35,-140)}),
 clip("Clap",.8,(p,o)=>{const k=M(0,S(p));o.upperArmL=q(0,-85-22*k,-15);o.upperArmR=q(0,85+22*k,15)}),
@@ -87,7 +91,7 @@ clip("Dance",2,(p,o,m)=>{o.spine=q(0,0,10*S(p));o.neck=q(0,0,-8*S(p));o.upperArm
 clip("Twist",1.4,(p,o)=>{o.spine=q(0,30*S(p));o.chest=q(0,20*S(p));o.upperArmL=q(0,0,-35);o.upperArmR=q(0,0,35);o.foreArmL=q(0,-90,0);o.foreArmR=q(0,90,0)}),
 clip("Punch",.9,(p,o)=>{for(const [t,d,ph] of [["L",1,0],["R",-1,Math.PI]]){const k=M(0,S(p+ph));o["upperArm"+t]=q(0,-90*d*k,-70*d*(1-k));o["foreArm"+t]=q(0,-120*d*(1-k),0)}o.chest=q(0,-18*S(p))}),
 clip("Kick",1.3,(p,o,m,k)=>{o.thighR=q(-95*k);o.shinR=q(50*S(p*2)>0?50*S(p*2):0);o.spine=q(-10*k);o.upperArmL=q(0,0,-50);o.upperArmR=q(0,0,50)}),
-clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-72*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
+clip("Squat",2,(p,o,m)=>{const k=(1-Math.cos(p))/2;squat(o,m,k);o.upperArmL=q(0,-85*k,-66*(1-k));o.upperArmR=q(0,85*k,78*(1-k))}),
 clip("Sit",3,(p,o,m)=>{for(const t of ["L","R"]){o["thigh"+t]=q(-88);o["shin"+t]=q(88)}o.chest=q(2*S(p));o.foreArmL=q(0,-45,0);o.foreArmR=q(0,45,0);m[1]=-.22}),
 clip("Bow",2.4,(p,o,m,k)=>{o.spine=q(40*k);o.chest=q(18*k);o.neck=q(12*k)}),
 clip("Look around",3,(p,o)=>{o.neck=q(0,55*S(p));o.chest=q(0,12*S(p))})]}
