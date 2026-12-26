@@ -5,7 +5,7 @@ import {DRACOLoader} from "three/addons/loaders/DRACOLoader.js";
 import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
 import {MeshoptDecoder} from "meshoptimizer";
 import {store} from "./store.js";
-import {NAMES,detect,build,animations} from "./rig.js?v=8";
+import {VERSION,NAMES,detect,build,animations} from "./rig.js?v=9";
 const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/libs/draco/gltf/"));
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.01,1e5),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),clock=new THREE.Clock(),dots=new THREE.Group();
@@ -34,5 +34,6 @@ const save=(data,name)=>{const a=document.createElement("a");a.href=URL.createOb
 };
 async function result(){mixer.stopAllAction();holder.traverse(o=>o.isSkinnedMesh&&o.skeleton.pose());return new GLTFExporter().parseAsync(holder,{binary:true,animations:clips})}
 $("down").onclick=async()=>{try{save(await result(),"rigged-character.glb");if(active)mixer.clipAction(active).play();say("✓ Saved rigged-character.glb")}catch(x){say("Failed: "+x.message)}};
-$("next").onclick=async()=>{try{await store(await result());location.href="animate.html"}catch(x){say("Failed: "+x.message)}};
+$("next").onclick=async()=>{try{await store({v:VERSION,data:await result()});location.href="animate.html"}catch(x){say("Failed: "+x.message)}};
 $("bones").onclick=()=>{if(helper)helper.visible=!helper.visible};
+$("ver").textContent="Engine "+VERSION+" loaded";

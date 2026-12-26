@@ -1,5 +1,6 @@
 import * as THREE from "three";
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+export const VERSION="v9";
 export const NAMES=["chin","shoulder","elbow","wrist","groin","knee","ankle","thumb tip","index tip","middle tip","ring tip","little tip"];
 export function detect(model){model.updateMatrixWorld(true);const pts=[];model.traverse(o=>{if(o.isMesh){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)pts.push(V().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))}});
 const box=new THREE.Box3().setFromPoints(pts),c=box.getCenter(V()),H=box.max.y-box.min.y,W=(box.max.x-box.min.x)/2;pts.forEach(p=>p.sub(V(c.x,box.min.y,c.z)));
