@@ -23,20 +23,21 @@
   }
   </script>
   
-</head>
+<link rel="manifest" href="manifest.webmanifest"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script></head>
 <body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>meshmint<span class="brand-dot">.</span></span>
       </a>
-      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a></nav></header><main class="tool"><section class="hero"><h1>Convert your <span>models.</span></h1><p class="hero-copy">GLB, FBX, OBJ, STL and PLY, on your device.</p></section><section><p>Open GLB, self-contained GLTF, FBX, OBJ, STL or PLY. Files stay on your device.</p>
-<input type="file" id="in" accept=".glb,.gltf,.fbx,.obj,.stl,.ply"><div id="view"></div>
-<p><select id="fmt"><option value="glb">GLB (keeps textures and animation)</option><option value="obj">OBJ (shape only)</option><option value="stl">STL (3D printing)</option><option value="ply">PLY</option></select> <button id="go" disabled>Convert and download</button></p>
-</section>
-<p id="msg" class="status-message" role="status"></p></main></div><script type="module">
+      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="create.html">CREATE 3D</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a></nav></header><main class="tool"><section class="hero"><h1>Convert your <span>models.</span></h1><p class="hero-copy">Seven output formats, on your device. <b>v14</b></p></section><section><label>Files (model, ZIP, or OBJ with MTL and textures). Pick several models to convert them all.<input type="file" id="in" multiple accept=".glb,.gltf,.fbx,.obj,.mtl,.stl,.ply,.zip,.png,.jpg,.jpeg,.webp,.bin"></label><div id="view"></div><p id="stats"></p>
+<p><label><input type="checkbox" id="wire"> Wireframe</label> Light <input type="range" id="light" min="0.5" max="6" step="0.1" value="3"> <select id="bg"><option value="#1c1f24">Dark</option><option value="#8a8f98">Grey</option><option value="#ffffff">White</option></select></p></section>
+<section><p><label>Height in metres <input type="number" id="height" min="0" step="0.01" placeholder="keep"></label> <label><input type="checkbox" id="floor" checked> Stand on the floor</label></p>
+<p><select id="fmt"><option value="glb">GLB (textures, rig, animation)</option><option value="fbx">FBX (textures, rig, animation)</option><option value="gltf">GLTF (textures, rig, animation)</option><option value="obj">OBJ + textures (ZIP, no rig)</option><option value="usdz">USDZ (iPhone AR, no animation)</option><option value="stl">STL (3D printing, shape only)</option><option value="ply">PLY (shape only)</option></select></p><button class="primary-button" id="go" disabled>Convert and download</button><progress id="bar" max="1" value="0" hidden></progress></section>
+<p id="msg" class="status-message" role="status"></p><script type="module">
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {FBXLoader} from "three/addons/loaders/FBXLoader.js";
+import {MTLLoader} from "three/addons/loaders/MTLLoader.js";
 import {OBJLoader} from "three/addons/loaders/OBJLoader.js";
 import {STLLoader} from "three/addons/loaders/STLLoader.js";
 import {PLYLoader} from "three/addons/loaders/PLYLoader.js";
@@ -45,29 +46,63 @@ import {OBJExporter} from "three/addons/exporters/OBJExporter.js";
 import {STLExporter} from "three/addons/exporters/STLExporter.js";
 import {PLYExporter} from "three/addons/exporters/PLYExporter.js";
 import {MeshoptDecoder} from "meshoptimizer";
-const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
-let model=null,clips=[],name="model";
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,1e6),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement);
-$("view").append(ren.domElement);const w=$("view").clientWidth;ren.setSize(w,360);cam.aspect=w/360;cam.updateProjectionMatrix();
-scene.add(new THREE.HemisphereLight(0xffffff,0x444444,3));ren.setAnimationLoop(()=>ren.render(scene,cam));
+import {DRACOLoader} from "three/addons/loaders/DRACOLoader.js";
+import {USDZExporter} from "three/addons/exporters/USDZExporter.js";
+import {zipSync,unzipSync,strToU8} from "three/addons/libs/fflate.module.js";
+import {exportFBX} from "./fbx.js";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t,MODEL=/\.(glb|gltf|fbx|obj|stl|ply)$/i;
+let files=new Map(),names=[],model=null,clips=[];
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,1e6),ren=new THREE.WebGLRenderer({antialias:true}),ctl=new OrbitControls(cam,ren.domElement),hemi=new THREE.HemisphereLight(0xffffff,0x444444,3);
+$("view").append(ren.domElement);scene.add(hemi);scene.background=new THREE.Color("#1c1f24");
+new ResizeObserver(()=>{const w=$("view").clientWidth;ren.setSize(w,360);cam.aspect=w/360;cam.updateProjectionMatrix()}).observe($("view"));
+ren.setAnimationLoop(()=>ren.render(scene,cam));
+const mats=o=>{const out=[];o.traverse(c=>{if(c.isMesh)out.push(...[c.material].flat())});return out};
 function mesh(g){if(!g.attributes.normal)g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:!!g.attributes.color}))}
-async function read(f){const ext=f.name.split(".").pop().toLowerCase(),data=await f.arrayBuffer(),text=()=>new TextDecoder().decode(data);
-if(ext==="glb"||ext==="gltf"){const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);const g=await l.parseAsync(data,"");return [g.scene,g.animations]}
-if(ext==="fbx"){const o=new FBXLoader().parse(data,"");return [o,o.animations]}
-if(ext==="obj")return [new OBJLoader().parse(text()),[]];
-if(ext==="stl")return [mesh(new STLLoader().parse(data)),[]];
-if(ext==="ply"){const g=new PLYLoader().parse(data);if(!g.index)throw new Error("Point clouds are not supported.");return [mesh(g),[]]}
-throw new Error("Unsupported file type.")}
-$("in").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("go").disabled=true;if(model)scene.remove(model);model=null;say("Reading...");
-try{[model,clips]=await read(f);name=f.name.replace(/\.[^.]+$/,"");scene.add(model);
-const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()).length()||1;
-ctl.target.copy(c);cam.position.copy(c).add(new THREE.Vector3(s,s*.6,s));ctl.update();$("go").disabled=false;say("Model ready.")}
-catch(x){say("Could not read this file: "+x.message)}};
-$("go").onclick=async()=>{try{say("Converting...");const t=$("fmt").value;model.updateMatrixWorld(true);let data;
-if(t==="glb")data=await new GLTFExporter().parseAsync(model,{binary:true,animations:clips});
-else if(t==="obj")data=new OBJExporter().parse(model);
-else if(t==="stl")data=new STLExporter().parse(model,{binary:true});
-else data=await new Promise(r=>new PLYExporter().parse(model,r,{binary:true}));
-const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name+"."+t;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);say("Saved "+a.download)}
-catch(x){say("Conversion failed: "+x.message)}};
+async function read(name){const base=p=>decodeURIComponent(p).split(/[\\/]/).pop().toLowerCase(),urls=[],manager=new THREE.LoadingManager();let busy=false,done;
+const finished=new Promise(r=>done=r);manager.onStart=()=>busy=true;manager.onLoad=()=>{busy=false;done()};
+manager.setURLModifier(u=>{const d=files.get(base(u));if(!d||u.startsWith("data:"))return u;const url=URL.createObjectURL(new Blob([d]));urls.push(url);return url});
+const data=files.get(name).slice().buffer,text=n=>new TextDecoder().decode(files.get(n)),ext=name.split(".").pop();let object,anim=[];
+if(ext==="glb"||ext==="gltf"){const l=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/libs/draco/gltf/"));const g=await l.parseAsync(data,"");object=g.scene;anim=g.animations}
+else if(ext==="fbx"){object=new FBXLoader(manager).parse(data,"");anim=object.animations}
+else if(ext==="obj"){const l=new OBJLoader(manager),mtl=[...files.keys()].find(n=>n===name.replace(/obj$/,"mtl"))||[...files.keys()].find(n=>n.endsWith(".mtl"));
+if(mtl){const m=new MTLLoader(manager).parse(text(mtl),"");m.preload();l.setMaterials(m)}object=l.parse(text(name))}
+else if(ext==="stl")object=mesh(new STLLoader().parse(data));
+else{const g=new PLYLoader().parse(data);if(!g.index)throw new Error("Point clouds are not supported.");object=mesh(g)}
+await new Promise(r=>setTimeout(r,30));if(busy)await Promise.race([finished,new Promise(r=>setTimeout(r,15000))]);urls.forEach(u=>URL.revokeObjectURL(u));return [object,anim]}
+// Apply height and floor on a wrapper, so the loaded model itself is never changed.
+function prepare(object){const wrap=new THREE.Group();wrap.add(object);wrap.updateMatrixWorld(true);let box=new THREE.Box3().setFromObject(wrap);
+const want=+$("height").value,h=box.max.y-box.min.y;if(want>0&&h>0){wrap.scale.setScalar(want/h);wrap.updateMatrixWorld(true);box=new THREE.Box3().setFromObject(wrap)}
+if($("floor").checked){const c=box.getCenter(new THREE.Vector3());wrap.position.set(-c.x,-box.min.y,-c.z);wrap.updateMatrixWorld(true)}return wrap}
+function preview(){const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),s=size.length()||1;
+ctl.target.copy(c);cam.near=s/1000;cam.far=s*100;cam.position.copy(c).add(new THREE.Vector3(0,s*.2,s*1.5));cam.updateProjectionMatrix();ctl.update();
+let tri=0,vert=0;model.traverse(o=>{if(o.isMesh){const g=o.geometry;vert+=g.attributes.position.count;tri+=(g.index?g.index.count:g.attributes.position.count)/3}});
+$("stats").textContent=Math.round(tri).toLocaleString()+" triangles · "+vert.toLocaleString()+" vertices · height "+size.y.toFixed(2)+" · "+clips.length+" animation(s)";mats(model).forEach(m=>m.wireframe=$("wire").checked)}
+$("in").onchange=async e=>{if(!e.target.files.length)return;$("go").disabled=true;if(model)scene.remove(model);model=null;$("stats").textContent="";say("Reading...");
+try{files=new Map();for(const f of e.target.files){const d=new Uint8Array(await f.arrayBuffer());if(/\.zip$/i.test(f.name)){for(const [n,x] of Object.entries(unzipSync(d)))if(!n.endsWith("/")&&!n.startsWith("__MACOSX"))files.set(n.split("/").pop().toLowerCase(),x)}else files.set(f.name.toLowerCase(),d)}
+names=[...files.keys()].filter(n=>MODEL.test(n));if(!names.length)throw new Error("No model file found.");
+[model,clips]=await read(names[0]);scene.add(model);preview();$("go").disabled=false;say(names.length>1?names.length+" models ready. All of them will be converted. Preview shows the first.":"Model ready.")}
+catch(x){say("Could not read: "+x.message)}};
+$("wire").onchange=()=>model&&mats(model).forEach(m=>m.wireframe=$("wire").checked);
+$("light").oninput=e=>hemi.intensity=+e.target.value;$("bg").onchange=e=>scene.background.set(e.target.value);
+async function png(map){const i=map.image;if(!i||!i.width)return null;const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const x=c.getContext("2d");
+if(i.data)x.putImageData(new ImageData(new Uint8ClampedArray(i.data),i.width,i.height),0,0);else x.drawImage(i,0,0);
+return new Uint8Array(await(await new Promise(r=>c.toBlob(r,"image/png"))).arrayBuffer())}
+async function objZip(model,name){const mats=new Map(),files={};let mtl="";model.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())if(!mats.has(m))mats.set(m,"mat"+mats.size)});
+for(const [m,n] of mats){m.name=n;const c=m.color.clone().convertLinearToSRGB();mtl+="newmtl "+n+"\nKd "+c.toArray().join(" ")+"\n";const data=m.map&&await png(m.map);if(data){files[n+".png"]=data;mtl+="map_Kd "+n+".png\n"}}
+let obj=new OBJExporter().parse(model);const first=[...mats.keys()][0];if(first&&first.map&&!first.map.flipY)obj=obj.replace(/^vt (\S+) (\S+)/gm,(a,u,v)=>"vt "+u+" "+(1-v));
+files[name+".obj"]=strToU8("mtllib "+name+".mtl\n"+obj);files[name+".mtl"]=strToU8(mtl);return zipSync(files)}
+async function convert(object,anim,name,t){const root=prepare(object),used=mats(root),was=used.map(m=>m.wireframe);used.forEach(m=>m.wireframe=false);
+try{if(t==="glb")return [await new GLTFExporter().parseAsync(root,{binary:true,animations:anim}),"glb"];
+if(t==="gltf")return [JSON.stringify(await new GLTFExporter().parseAsync(root,{binary:false,animations:anim})),"gltf"];
+if(t==="fbx")return [await exportFBX(root,anim,png),"fbx"];
+if(t==="obj")return [await objZip(root,name),"zip"];
+if(t==="usdz")return [await new USDZExporter().parseAsync(root),"usdz"];
+if(t==="stl")return [new STLExporter().parse(root,{binary:true}),"stl"];
+return [await new Promise(r=>new PLYExporter().parse(root,r,{binary:true})),"ply"]}
+finally{used.forEach((m,i)=>m.wireframe=was[i]);root.remove(object)}}
+$("go").onclick=async()=>{$("go").disabled=true;$("bar").hidden=false;scene.remove(model);const out={},bad=[],t=$("fmt").value;
+for(const [i,n] of names.entries()){say("Converting "+(i+1)+" of "+names.length+"...");$("bar").value=i/names.length;await new Promise(r=>setTimeout(r,50));
+try{const [object,anim]=i?await read(n):[model,clips],stem=n.replace(/\.[^.]+$/,""),[data,ext]=await convert(object,anim,stem,t);let file=stem+"."+ext;if(out[file])file=i+"-"+file;out[file]=typeof data==="string"?strToU8(data):ArrayBuffer.isView(data)?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):new Uint8Array(data)}catch(x){bad.push(n+" ("+x.message+")")}}
+const list=Object.keys(out);if(list.length){const one=list.length===1,file=one?list[0]:"meshmint-converted.zip",a=document.createElement("a");a.href=URL.createObjectURL(new Blob([one?out[file]:zipSync(out)]));a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+scene.add(model);$("bar").value=1;$("bar").hidden=true;$("go").disabled=false;say((list.length?"✓ Saved "+list.length+" file(s). ":"")+(bad.length?"Failed: "+bad.join(", "):""))};
 </script></body></html>
