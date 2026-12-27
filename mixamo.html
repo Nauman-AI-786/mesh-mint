@@ -28,8 +28,8 @@
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>meshmint<span class="brand-dot">.</span></span>
       </a>
-      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="autorig.html">RIG</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="mixamo.html">MIXAMO</a></nav></header><main class="tool"><section class="hero"><h1>Mixamo <span>rig.</span></h1><p class="hero-copy">Use Adobe Mixamo for finer rigging.</p></section><section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
-<section><h2>2. Rig it on Mixamo</h2><p>Open <a href="https://www.mixamo.com" target="_blank" rel="noreferrer">mixamo.com</a>, tap Upload Character, choose the ZIP and place the markers. Download it as FBX Binary, With Skin. Then download more animations as Without Skin.</p></section>
+      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a></nav></header><main class="tool"><section class="hero"><h1>Mixamo <span>rig.</span></h1><p class="hero-copy">Professional rigging with Adobe Mixamo, keeping your original textures. <b>v12</b></p></section><section><h2>1. Make a file for Mixamo</h2><p>Choose your unrigged character (.glb).</p><input type="file" id="glb"><button id="zip" disabled>Download Mixamo ZIP</button></section>
+<section><h2>2. Rig it on Mixamo</h2><p>Open <a href="https://www.mixamo.com" target="_blank" rel="noreferrer">mixamo.com</a>, sign in with a free Adobe account, tap Upload Character, choose the ZIP and place the chin, wrist, elbow, knee and groin markers. If buttons are missing on a phone, turn on <b>Desktop site</b> in the browser menu. Download it as FBX Binary, With Skin. Then download more animations as Without Skin.</p></section>
 <section><h2>3. Build one animated GLB</h2><p>Choose all the FBX files together.</p><input type="file" id="fbx" multiple><div id="view"></div><p><select id="clip" disabled></select> <button id="save" disabled>Download animated GLB</button></p></section>
 <p id="msg" class="status-message" role="status"></p></main></div><script type="module">
 import * as THREE from "three";
@@ -40,19 +40,23 @@ import {GLTFExporter} from "three/addons/exporters/GLTFExporter.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {zipSync,unzipSync,strToU8} from "three/addons/libs/fflate.module.js";
 import {MeshoptDecoder} from "meshoptimizer";
+import {store} from "./store.js";
 const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
 let source=null,mats={},height=0,out=null,clips=[],mixer=null;
 const save=(data,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
 const list=m=>Array.isArray(m)?m:[m];
-$("glb").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("zip").disabled=true;say("Reading model...");
-try{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);source=(await l.parseAsync(await f.arrayBuffer(),"")).scene;
+async function loadModel(buffer,keep){$("zip").disabled=true;say("Reading model...");
+try{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);source=(await l.parseAsync(buffer.slice(0),"")).scene;
 mats={};let n=0;source.updateMatrixWorld(true);source.traverse(o=>{if(o.isMesh)list(o.material).forEach(m=>{if(!Object.values(mats).includes(m)){m.name="mat"+n++;mats[m.name]=m}})});
-height=new THREE.Box3().setFromObject(source).getSize(new THREE.Vector3()).y;$("zip").disabled=false;say("Model ready.")}catch(x){say("Could not read this GLB: "+x.message)}};
+height=new THREE.Box3().setFromObject(source).getSize(new THREE.Vector3()).y;$("zip").disabled=false;say(keep?"Model ready and saved in this browser.":"Your saved model is loaded, with its textures. Continue from step 3 if you already have the FBX.");
+if(keep)await store(buffer,"mixamo").catch(()=>say("Model ready, but it could not be saved. Do not reload this page."))}catch(x){say("Could not read this GLB: "+x.message)}}
+$("glb").onchange=async e=>{const f=e.target.files[0];if(f)loadModel(await f.arrayBuffer(),true)};
+store(undefined,"mixamo").then(b=>b&&loadModel(b,false)).catch(()=>{});
 $("zip").onclick=async()=>{try{say("Making ZIP...");const files={};let mtl="";
 for(const [name,m] of Object.entries(mats)){mtl+="newmtl "+name+"\nKd "+(m.map?"1 1 1":m.color.toArray().join(" "))+"\n";
-const i=m.map&&m.map.image;if(i){const c=document.createElement("canvas");c.width=i.width;c.height=i.height;const x=c.getContext("2d");
-x.translate(0,c.height);x.scale(1,m.map.flipY?1:-1);if(m.map.flipY)x.translate(0,-c.height);x.drawImage(i,0,0);
-if(!m.map.flipY){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(i,0,0)}
+const i=m.map&&m.map.image;if(i){const c=document.createElement("canvas");const k=Math.min(1,1024/Math.max(i.width,i.height));c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext("2d");
+x.translate(0,c.height);x.scale(1,m.map.flipY?1:-1);if(m.map.flipY)x.translate(0,-c.height);x.drawImage(i,0,0,c.width,c.height);
+if(!m.map.flipY){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height)}
 files[name+".png"]=new Uint8Array(await(await new Promise(r=>c.toBlob(r))).arrayBuffer());mtl+="map_Kd "+name+".png\n"}}
 let obj=new OBJExporter().parse(source);
 obj=obj.replace(/^vt (\S+) (\S+)/gm,(a,u,v)=>"vt "+u+" "+(1-Number(v)));

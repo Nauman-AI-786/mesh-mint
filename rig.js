@@ -1,6 +1,6 @@
 import * as THREE from "three";
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
-export const VERSION="v9";
+export const VERSION="v11";
 export const NAMES=["chin","shoulder","elbow","wrist","groin","knee","ankle","thumb tip","index tip","middle tip","ring tip","little tip"];
 export function detect(model){model.updateMatrixWorld(true);const pts=[];model.traverse(o=>{if(o.isMesh){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)pts.push(V().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))}});
 const box=new THREE.Box3().setFromPoints(pts),c=box.getCenter(V()),H=box.max.y-box.min.y,W=(box.max.x-box.min.x)/2;pts.forEach(p=>p.sub(V(c.x,box.min.y,c.z)));
@@ -9,7 +9,17 @@ const slice=x=>{const b=new THREE.Box3();for(const p of pts)if(Math.abs(p.x-x)<H
 let sx=H*.11;for(let x=H*.06;x<W*.7;x+=H*.01){const b=slice(x);if(!b.isEmpty()&&b.max.y-b.min.y<H*.15){sx=x;break}}
 [sx,sx+(W-sx)*.41,sx+(W-sx)*.76].forEach((x,i)=>{const b=slice(x);if(!b.isEmpty()){const m=b.getCenter(V());M[i+1].set(x,m.y,m.z)}});
 const hand=slice(W*.93);if(!hand.isEmpty()){const m=hand.getCenter(V()),d=hand.max.z-hand.min.z;[.5,.3,0,-.25,-.45].forEach((f,k)=>M[7+k].set(W*[.9,.98,1,.98,.94][k],m.y,m.z+d*f))}
-M[0].y=Math.max(M[0].y,M[1].y+H*.04);return M}
+const tipX=W,sh=M[1].x;let best=Infinity,wx=sh+(tipX-sh)*.62;
+for(let x=sh+(tipX-sh)*.57;x<sh+(tipX-sh)*.74;x+=H*.008){const b=slice(x);if(b.isEmpty())continue;const t=b.max.y-b.min.y+b.max.z-b.min.z;if(t<best){best=t;wx=x}}
+for(const [i,x] of [[3,wx],[2,sh+(wx-sh)*.52]]){const b=slice(x);if(!b.isEmpty()){const c=b.getCenter(V());M[i].set(x,c.y,c.z)}}
+// groin: the lowest height at which the two legs meet
+let gy=H*.47;for(let y=H*.25;y<H*.56;y+=H*.005){if(pts.some(p=>Math.abs(p.x)<H*.006&&Math.abs(p.y-y)<H*.006)){gy=y;break}}
+M[4].y=THREE.MathUtils.clamp(gy+H*.015,H*.4,H*.53);M[5].y=M[6].y+(M[4].y-M[6].y)*.52;
+// chin: walking up from the neck, the first height where the face juts forward
+const front=y=>pts.reduce((m,p)=>Math.abs(p.x)<H*.02&&Math.abs(p.y-y)<H*.006?Math.max(m,p.z):m,-Infinity);
+let neck=Infinity,ny=M[1].y;for(let y=M[1].y+H*.01;y<M[1].y+H*.09;y+=H*.005){const z=front(y);if(z>-Infinity&&z<neck){neck=z;ny=y}}
+let cy=ny+H*.03;for(let y=ny;y<H*.93;y+=H*.004){if(front(y)>neck+H*.028){cy=y;break}}
+cy+=H*.012;M[0].set(0,cy,front(cy));return M}
 export function guess(s){const H=s.y,W=s.x/2,P=(x,y,z=0)=>V(x,y*H,z),a=H*.11,l=W-a;
 return [P(0,.87),P(a,.8),P(a+l*.41,.8),P(a+l*.76,.8),P(0,.5),P(H*.065,.28),P(H*.065,.05),...[[.88,.05],[.98,.025],[1,0],[.98,-.02],[.93,-.04]].map(([x,z])=>P(W*x,.8,H*z))]}
 function bake(o){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);const m=new THREE.Matrix3().setFromMatrix4(o.matrixWorld);
@@ -25,7 +35,7 @@ const hips=bone("hips",null,y(h0),y(s1),"body"),spine=bone("spine",hips,y(s1),y(
 const neck=bone("neck",chest,y(top),y(chin.y),"neck");bone("head",neck,y(chin.y),y(H),"head");
 for(const [t,d] of [["L",1],["R",-1]]){const m=v=>V(v.x*d,v.y,v.z);
 align[t]=new THREE.Quaternion().setFromUnitVectors(m(wr).sub(m(sh)).normalize(),V(d,0,0));
-const u=bone("upperArm"+t,chest,m(sh),m(el),"arm",d),f=bone("foreArm"+t,u,m(el),m(wr),"arm",d),hand=bone("hand"+t,f,m(wr),m(wr).lerp(m(tips[2]),fingers?.45:1),"hand",d);
+const collar=bone("collar"+t,chest,V(d*H*.012,top,sh.z),m(sh),"none",d),u=bone("upperArm"+t,collar,m(sh),m(el),"arm",d),f=bone("foreArm"+t,u,m(el),m(wr),"arm",d),hand=bone("hand"+t,f,m(wr),m(wr).lerp(m(tips[2]),fingers?.45:1),"hand",d);
 if(fingers)tips.forEach((tip,k)=>{const a=m(wr).lerp(m(tip),.45),b=m(wr).lerp(m(tip),.72),p=bone("finger"+k+"a"+t,hand,a,b,"hand",d);bone("finger"+k+"b"+t,p,b,m(tip),"hand",d)});
 const hip=V(kn.x*d,gr.y,gr.z),th=bone("thigh"+t,hips,hip,m(kn),"leg",d),sn=bone("shin"+t,th,m(kn),m(an),"leg",d);bone("foot"+t,sn,m(an),V(an.x*d,H*.01,an.z+H*.09),"leg",d)}
 const group=new THREE.Group();group.add(hips);group.updateMatrixWorld(true);const skel=new THREE.Skeleton(bones),q=V();
@@ -35,15 +45,22 @@ const ids=new Map(),pos=[],links=[],maps=parts.map(([g])=>{const p=g.attributes.
 const ix=g.index,n=ix?ix.count:p.count;for(let i=0;i<n;i+=3){const t=[0,1,2].map(j=>map[ix?ix.getX(i+j):i+j]);for(const a of t)for(const b of t)if(a!==b)links[a].add(b)}return map});
 const field=voxels(parts,pos,info,H);
 let W=pos.map((v,vi)=>{const side=Math.sign(v.x),m=V(Math.abs(v.x),v.y,v.z),along=m.clone().sub(sh).dot(armDir)/len2,found=[];
-info.forEach((o,j)=>{if(o.side&&side*o.side<0)return;const arm=o.kind==="arm"||o.kind==="hand";if(arm&&m.x<sh.x*.9)return;if(o.kind==="arm"&&m.x<sh.x*1.35){o.seg.closestPointToPoint(m,true,q);if(m.distanceTo(q)>H*.075)return}if(o.kind==="hand"&&along<.93)return;if(o.kind==="arm"&&along>1.08)return;if(o.kind==="leg"&&v.y>gr.y+H*.04)return;if(o.kind==="head"&&v.y<chin.y-H*.02)return;
+info.forEach((o,j)=>{if(o.kind==="none"||o.side&&side*o.side<0)return;const arm=o.kind==="arm"||o.kind==="hand";if(arm&&m.x<sh.x*.9)return;if(o.kind==="arm"&&m.x<sh.x*1.35){o.seg.closestPointToPoint(m,true,q);if(m.distanceTo(q)>H*.075)return}if(o.kind==="hand"&&along<.93)return;if(o.kind==="arm"&&along>1.08)return;if(o.kind==="leg"&&v.y>gr.y+H*.04)return;if(o.kind==="head"&&v.y<chin.y-H*.02)return;
 o.seg.closestPointToPoint(v,true,q);const g=field[j][vi];found.push([g<Infinity?g+v.distanceTo(q)/H*.15:1+v.distanceTo(q)/H,j])});
 if(!found.length)found.push([0,0]);found.sort((a,b)=>a[0]-b[0]);const w=new Map(),top2=found.slice(0,4).map(([d,j])=>[j,1/((d+.006)**5)]),sum=top2.reduce((s,x)=>s+x[1],0);top2.forEach(([j,x])=>w.set(j,x/sum));return w});
 const soft=i=>info.every((o,j)=>o.kind!=="hand"||!W[i].has(j));
 for(let it=0;it<6;it++)W=W.map((w,i)=>{if(!soft(i)||!links[i].size)return w;const r=new Map();w.forEach((x,j)=>r.set(j,x*.5));links[i].forEach(n=>W[n].forEach((x,j)=>r.set(j,(r.get(j)||0)+x*.5/links[i].size)));return r});
 const axis=el.clone().sub(sh).normalize(),upper={"1":bones.findIndex(b=>b.name==="upperArmL"),"-1":bones.findIndex(b=>b.name==="upperArmR")};
-W=W.map((w,i)=>{const v=pos[i],m=V(Math.abs(v.x),v.y,v.z).sub(sh),t=m.dot(axis)/H,off=m.addScaledVector(axis,-t*H).length()/H;if(t<-.08||t>.09||off>.11)return w;
-const f=THREE.MathUtils.smoothstep(t,-.05,.08),arm=upper[Math.sign(v.x)||1],r=new Map();let other=0;w.forEach((x,j)=>{if(info[j].kind!=="arm")other+=x});
-if(other>0)w.forEach((x,j)=>{if(info[j].kind!=="arm")r.set(j,x/other*(1-f))});else r.set(2,1-f);r.set(arm,f);return r});
+const S=THREE.MathUtils.smoothstep,bi=n=>bones.findIndex(b=>b.name===n);
+W=W.map((w,i)=>{const v=pos[i],side=Math.sign(v.x)||1,t2=side>0?"L":"R",m=V(Math.abs(v.x),v.y,v.z).sub(sh),t=m.dot(axis)/H,off=m.clone().addScaledVector(axis,-t*H).length()/H;
+if(off>.13||t>.12||Math.abs(v.x)<sh.x*.3||v.y<sh.y-H*.11||v.y>sh.y+H*.08)return w;
+let have=0;w.forEach((x,j)=>{if(info[j].kind==="arm")have+=x});
+// blend the arm in gradually, fading out below the armpit and into the chest
+const near=S(off,.08,.13),f=THREE.MathUtils.lerp(S(t,-.07,.11),have,near);
+const g=.8*S(Math.abs(v.x),sh.x*.3,sh.x)*S(v.y,sh.y-H*.09,sh.y)*(1-S(v.y,sh.y+H*.04,sh.y+H*.08));
+const r=new Map();let other=0;w.forEach((x,j)=>{if(info[j].kind!=="arm")other+=x});
+const add=(j,x)=>r.set(j,(r.get(j)||0)+x);if(other>0)w.forEach((x,j)=>{if(info[j].kind!=="arm")add(j,x/other*(1-f)*(1-g))});else add(2,(1-f)*(1-g));
+add(bi("collar"+t2),(1-f)*g);add(bi("upperArm"+t2),f);return r});
 parts.forEach(([g,mat,src],n)=>{const count=g.attributes.position.count,I=new Uint16Array(count*4),F=new Float32Array(count*4);
 maps[n].forEach((node,i)=>{const best=[...W[node]].sort((a,b)=>b[1]-a[1]).slice(0,4),s=best.reduce((t,x)=>t+x[1],0);best.forEach(([j,x],k)=>{I[i*4+k]=j;F[i*4+k]=x/s})});
 g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(F,4));const mesh=new THREE.SkinnedMesh(g,mat);mesh.name=src.name;mesh.morphTargetInfluences&&src.morphTargetInfluences&&(mesh.morphTargetInfluences=[...src.morphTargetInfluences]);group.add(mesh);mesh.bind(skel,mesh.matrixWorld)});
@@ -86,6 +103,10 @@ if(clip.name==="Salute"&&d<0){const dir=V(1,.45,-.1).normalize(),tip=V(-r.brow.x
 if(clip.name==="Clap"){const gap=r.arm.hand*.6+H*(.004+.07*Math.max(0,Math.sin(p))),x=d*gap,y=sy-H*.06,reach=r.arm.sh.distanceTo(r.arm.el)+r.arm.el.distanceTo(r.arm.wr),z=Math.min(r.chest+H*.07,Math.sqrt(Math.max(0,.95*reach*reach-(sx-gap)**2-(H*.06)**2)));return pose(r,d,V(x,y,z),V(d,-.7,0),V(-d*.6,.35,.7).normalize(),V(-d,0,0))}
 return null});
 if(!frames[0])continue;for(const bone of ["upperArm","foreArm","hand"]){const name=bone+t+".quaternion";clip.tracks=clip.tracks.filter(k=>k.name!==name);clip.tracks.push(new THREE.QuaternionKeyframeTrack(name,T,frames.flatMap(f=>f[bone].toArray())))}}}
+// The collar bone takes part of every arm movement, as a real shoulder does.
+function collarShare(clip){for(const t of ["L","R"]){const arm=clip.tracks.find(k=>k.name==="upperArm"+t+".quaternion");if(!arm)continue;const collar=[],v=arm.values,I=new THREE.Quaternion();
+for(let i=0;i<v.length;i+=4){const q=new THREE.Quaternion().fromArray(v,i),angle=I.angleTo(q),c=I.clone().slerp(q,angle?Math.min(.18,.24/angle):0);collar.push(...c.toArray());c.invert().multiply(q).toArray(v,i)}
+clip.tracks.push(new THREE.QuaternionKeyframeTrack("collar"+t+".quaternion",arm.times,collar))}}
 export function animations(r){const list=makeClips(r.H,r.down),Q=THREE.Quaternion;
 const extra=(name,curl)=>{const c=list[0].clone();c.name=name;c.curl=curl;return c};if(r.fingers)list.push(extra("Fist",75),extra("Open hands",0));
 for(const clip of list){for(const t of clip.tracks){const [bone,prop]=t.name.split("."),v=t.values;
@@ -94,7 +115,7 @@ const m=bone.match(/^(upperArm|foreArm)([LR])$/);if(!m)continue;const a=r.align[
 for(let i=0;i<v.length;i+=4){const x=new Q().fromArray(v,i);(m[1]==="upperArm"?x.multiply(a):x.premultiply(inv).multiply(a)).toArray(v,i)}}
 if(r.fingers)for(const [s,d] of [["L",1],["R",-1]])for(let k=1;k<5;k++)for(const j of ["a","b"]){const a=r.align[s],x=a.clone().invert().multiply(new Q().setFromAxisAngle(V(0,0,1),-d*THREE.MathUtils.degToRad(clip.curl??12))).multiply(a).toArray();
 clip.tracks.push(new THREE.QuaternionKeyframeTrack("finger"+k+j+s+".quaternion",[0,clip.duration],[...x,...x]))}
-gestures(r,clip)}
+gestures(r,clip);collarShare(clip)}
 return list}
 function makeClips(H,D){const rad=THREE.MathUtils.degToRad,q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x),rad(y),rad(z))),S=Math.sin,M=Math.max,A=Math.abs;
 const names=["hips","spine","chest","neck","upperArmL","upperArmR","foreArmL","foreArmR","thighL","thighR","shinL","shinR"];
