@@ -1,7 +1,6 @@
-// Fill in all four to switch the paid plan on. While url or key is empty, the site stays free.
 export default {
-  supabaseUrl: "",   // Supabase → Project Settings → API → Project URL
-  supabaseKey: "",   // the "anon public" key only. NEVER the service_role key.
-  price: "",         // for example "Rs 500 for 30 days"
-  payTo: ""          // for example "Easypaisa 03xx-xxxxxxx (account name)"
+  supabaseUrl: "https://bzektkgvxqbqfcfjzvgt.supabase.co",
+  supabaseKey: "sb_publishable_inCfjcv5VjVAjDZ3DD_GXQ_U8ch_GZU",
+  price: "Rs 500 for 30 days",
+  payTo: "Easypaisa 03XX-XXXXXXX (Nauman)"
 };
