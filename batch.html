@@ -23,15 +23,15 @@
   }
   </script>
   
-<link rel="manifest" href="manifest.webmanifest"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script></head>
+<link rel="manifest" href="manifest.webmanifest"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script type="module" src="gate.js"></script></head>
 <body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>meshmint<span class="brand-dot">.</span></span>
       </a>
-      <nav class="nav"><a class="github-link" href="./">COMPRESS</a><a class="github-link" href="create.html">CREATE 3D</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a></nav></header><main class="tool"><section class="hero"><h1>Batch <span>compress.</span></h1><p class="hero-copy">Several GLB files in, one ZIP out.</p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">01</span><h3>Files</h3></div></div><input type="file" id="file" accept=".glb" multiple><button class="primary-button" id="go">Compress all</button><progress id="bar" max="1" value="0" hidden></progress></section><p id="msg" class="status-message" role="status"></p></main></div><script type="module">
+      <nav class="nav"><a class="github-link" href="./">HOME</a><a class="github-link" href="compress.html">COMPRESS</a><a class="github-link" href="create.html">CREATE 3D</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="account.html">ACCOUNT</a></nav></header><main class="tool"><section class="hero"><h1>Batch <span>compress.</span></h1><p class="hero-copy">Several GLB files in, one ZIP out.</p></section><section class="settings-card"><div class="section-heading"><div><span class="step-index">01</span><h3>Files</h3></div></div><input type="file" id="file" accept=".glb" multiple><button class="primary-button" id="go">Compress all</button><progress id="bar" max="1" value="0" hidden></progress></section><p id="msg" class="status-message" role="status"></p></main></div><script type="module">
 import {compressGLB,undraco} from "./compressor.js";import {zipSync} from "three/addons/libs/fflate.module.js";
 const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
 $("go").onclick=async()=>{const files=[...$("file").files],out={},bad=[];if(!files.length)return say("Choose files first.");$("go").disabled=true;
 for(const [i,f] of files.entries()){say("Compressing "+(i+1)+" of "+files.length);$("bar").hidden=false;$("bar").value=i/files.length;try{out[i+1+"-"+f.name]=(await compressGLB(await undraco(await f.arrayBuffer()),{textureSize:1024,webp:true,meshopt:true,prune:true,ratio:1,level:"medium"})).output}catch{bad.push(f.name)}}
 if(Object.keys(out).length){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([zipSync(out)]));a.download="meshmint-batch.zip";a.click()}$("bar").hidden=true;say("Done. "+(bad.length?"Failed: "+bad.join(", "):""));$("go").disabled=false};
-</script></body></html>
+</script><footer class="foot"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Contact</a><span>© 2026 MeshMint</span></footer></body></html>

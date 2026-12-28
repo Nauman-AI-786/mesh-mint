@@ -23,7 +23,7 @@
   }
   </script>
   <script type="module" src="./app.js"></script>
-</head>
+<link rel="manifest" href="manifest.webmanifest"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script type="module" src="gate.js"></script></head>
 <body>
   <div class="site-shell">
     <header class="topbar">
@@ -31,9 +31,8 @@
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>meshmint<span class="brand-dot">.</span></span>
       </a>
-      <div class="top-meta"><span class="privacy-dot"></span> LOCAL PROCESSING <span class="top-sep">/</span> FREE FOREVER</div>
-      <a class="github-link" href="./">STUDIO</a> <a class="github-link" href="convert.html">CONVERT</a> <a class="github-link" href="autorig.html">AUTO RIG</a> <a class="github-link" href="mixamo.html">MIXAMO</a> <a class="github-link" href="https://gltf-transform.dev/" target="_blank" rel="noreferrer">ENGINE DOCS <span>↗</span></a>
-    </header>
+      <div class="top-meta"><span class="privacy-dot"></span> LOCAL PROCESSING <span class="top-sep">/</span> BROWSER BASED</div>
+      <nav class="nav"><a class="github-link" href="./">HOME</a><a class="github-link" href="compress.html">COMPRESS</a><a class="github-link" href="create.html">CREATE 3D</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="account.html">ACCOUNT</a></nav></header>
 
     <main>
       <section class="hero">
@@ -81,6 +80,7 @@
             </div>
             <div class="options-heading"><span>ADVANCED OPTIONS</span><span class="tiny-label">CUSTOMIZE</span></div>
             <label class="setting-row"><span><strong>Texture max size</strong><small>Resize large textures (longest edge)</small></span><select id="textureSize"><option value="2048">2048 px</option><option value="1024" selected>1024 px</option><option value="512">512 px</option></select></label>
+            <label class="setting-row"><span><strong>Polygons</strong><small>Reduce triangle count</small></span><select id="ratio"><option value="1">Keep all</option><option value="0.5">About 50%</option><option value="0.25">About 25%</option></select></label>
             <label class="setting-row"><span><strong>WebP textures</strong><small>Convert embedded images to WebP</small></span><input class="switch" id="webpOption" type="checkbox" checked></label>
             <label class="setting-row"><span><strong>Meshopt compression</strong><small>Compress geometry and animation streams</small></span><input class="switch" id="meshoptOption" type="checkbox" checked></label>
             <label class="setting-row"><span><strong>Remove unused data</strong><small>Prune unused resources and deduplicate</small></span><input class="switch" id="pruneOption" type="checkbox" checked></label>
@@ -97,7 +97,7 @@
             <div class="stats-grid"><div class="stat"><span>TRIANGLES</span><strong id="triangleCount">—</strong></div><div class="stat"><span>TEXTURES</span><strong id="textureCount">—</strong></div></div>
             <div class="result-notice" id="resultNotice">Your model statistics will appear here after loading.</div>
             <button class="download-button" id="downloadBtn" type="button" disabled>↓ <span>Download optimized GLB</span></button>
-            <p class="download-caption">No account. No upload. No limits imposed by a server.</p>
+            <p class="download-caption">Your files are processed on your device.</p>
           </section>
         </div>
       </section>
@@ -105,5 +105,5 @@
     </main>
     <footer><span>© 2026 MESHMINT</span><span>BUILT FOR THE PEOPLE WHO BUILD WORLDS.</span><a href="https://gltf-transform.dev/" target="_blank" rel="noreferrer">POWERED BY GLTF-TRANSFORM ↗</a></footer>
   </div>
-</body>
+<footer class="foot"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Contact</a><span>© 2026 MeshMint</span></footer></body>
 </html>

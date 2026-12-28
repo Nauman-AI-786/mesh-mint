@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Compress GLB 3D models locally in your browser. Free, private, and built for game and web developers.">
+  <title>MeshMint — Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+      "@gltf-transform/core": "https://esm.sh/@gltf-transform/core@4.5.1?bundle",
+      "@gltf-transform/extensions": "https://esm.sh/@gltf-transform/extensions@4.5.1?external=@gltf-transform/core",
+      "@gltf-transform/functions": "https://esm.sh/@gltf-transform/functions@4.5.1?external=@gltf-transform/core",
+      "meshoptimizer": "https://esm.sh/meshoptimizer@1.3.0?bundle"
+    }
+  }
+  </script>
+  
+<link rel="manifest" href="manifest.webmanifest"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script type="module" src="gate.js"></script></head>
+<body><div class="site-shell"><header class="topbar"><a class="brand" href="./" aria-label="MeshMint home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>meshmint<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="nav"><a class="github-link" href="./">HOME</a><a class="github-link" href="compress.html">COMPRESS</a><a class="github-link" href="create.html">CREATE 3D</a><a class="github-link" href="mixamo.html">RIG</a><a class="github-link" href="autorig.html">QUICK PREVIEW</a><a class="github-link" href="animate.html">ANIMATE</a><a class="github-link" href="convert.html">CONVERT</a><a class="github-link" href="batch.html">BATCH</a><a class="github-link" href="account.html">ACCOUNT</a></nav></header><main class="tool"><section class="hero"><h1>Your <span>account.</span></h1><p class="hero-copy">One free download, then a paid plan.</p></section>
+<section id="off"><p>Paid plans are not open yet. All tools are free to use.</p></section>
+<section id="login" hidden><h2>Log in or sign up</h2><input type="email" id="email" placeholder="Email" autocomplete="email"> <input type="password" id="pass" placeholder="Password (8+ characters)" autocomplete="current-password"><p><button id="in">Log in</button><button id="up">Create account</button></p></section>
+<section id="me" hidden><h2>Your plan</h2><p id="plan"></p><button id="out">Log out</button><h2>Upgrade</h2><p><b id="price"></b><br>Send the payment to <b id="payto"></b>, then enter the transaction ID. We check it by hand and then switch your plan on.</p><input id="txn" placeholder="Transaction ID"> <button id="send">Send for checking</button></section>
+<p id="msg" class="status-message" role="status"></p></main></div><footer class="foot"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Contact</a><span>© 2026 MeshMint</span></footer><script type="module">
+import config from "./config.js";import {enabled,db} from "./gate.js";
+const $=id=>document.getElementById(id),say=t=>$("msg").textContent=t;
+async function show(){const s=await db(),{data:{session}}=await s.auth.getSession();$("login").hidden=!!session;$("me").hidden=!session;if(!session)return;
+const {data}=await s.from("profiles").select("used,paid_until").maybeSingle();const paid=data?.paid_until&&data.paid_until>=new Date().toISOString().slice(0,10);
+$("plan").textContent=session.user.email+" · "+(paid?"Paid until "+data.paid_until:data?.used?"Free download used":"1 free download left");$("price").textContent=config.price;$("payto").textContent=config.payTo}
+if(enabled){$("off").hidden=true;
+const auth=up=>async()=>{const email=$("email").value.trim(),password=$("pass").value;if(!email||password.length<8)return say("Enter your email and a password of at least 8 characters.");
+const s=await db(),{data,error}=await (up?s.auth.signUp({email,password}):s.auth.signInWithPassword({email,password}));if(error)return say(error.message);
+say(data.session?"✓ Logged in.":"Check your email to confirm your account, then log in.");show()};
+$("in").onclick=auth(false);$("up").onclick=auth(true);$("out").onclick=async()=>{await (await db()).auth.signOut();say("Logged out.");show()};
+$("send").onclick=async()=>{const txn=$("txn").value.trim();if(txn.length<5)return say("Enter the transaction ID.");const {error}=await (await db()).from("payments").insert({txn});say(error?(error.code==="23505"?"This transaction ID was already sent.":"Could not send. Try again."):"✓ Sent. Your plan starts after we check it.")};
+show().catch(()=>say("Could not connect. Try again."))}
+</script></body></html>
